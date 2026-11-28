@@ -133,26 +133,6 @@ jobs:
             echo "**状态**：Linux 与 Windows 两个平台均已于 2026-11-27 在 SBE1V1K"
             echo "真机验收 PASS（Linux 全链路：送入恢复系统 → 上传校验 →"
             echo "\`sysupgrade -F -n\` → 新固件从 eMMC 启动）。"
-            echo
-            echo "v1.0.3 起工具版本号与套件版本对齐。Windows 侧修复三处：24.10 式 tar"
-            echo "固件不再误报「不是 FIT 格式」；netsh 设置地址后等待其真正出现在网卡上；"
-            echo "TFTP 绑定地址失败（地址尚未生效）时自动重试最多 30 秒。"
-            echo
-            echo "v1.0.4 修复 Windows 阶段 B 两处 check 调用漏传 --local（工具报"
-            echo "「必须提供 --local」后中止）；工具版本同步为 1.0.4。"
-            echo
-            echo "v1.0.5 阶段 A 提示改为「请在15秒内执行下面的操作」；刷写后的换线提示"
-            echo "改为按固件区分（不再假设 2.5G 一定变 WAN）；工具版本同步为 1.0.5。"
-            echo
-            echo "v1.0.6 阶段 A 提示改为「请在15秒内执行并完成下面的操作」；刷写后"
-            echo "的换线提示简化为统一文案（先保持原线，等不到 192.168.1.1 再换线）；"
-            echo "README 补充执行位丢失（Permission denied）的排查命令；工具版本同步为 1.0.6。"
-            echo
-            echo "已知行为：24.10 系 overlay 位于 p27 尾部 ext4 段，恢复系统的 \`-n\`"
-            echo "清不到它——刷完内核与根文件系统是新的，旧 overlay 配置仍可能生效；"
-            echo "需要完全干净的状态请刷完后在设备上执行 \`firstboot -y && reboot\`"
-            echo "（2026-11-27 真机验证可用；注意该命令会连 SSH 主机密钥一起清掉，"
-            echo "执行后新的 SSH 握手会被重置，重启后恢复，详见包内 README）。"
           } > release-notes.md
 
       - name: 上传构建产物（手动触发时始终执行）
