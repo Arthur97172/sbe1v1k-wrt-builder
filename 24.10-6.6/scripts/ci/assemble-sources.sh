@@ -140,20 +140,27 @@ fetch_pin() {
 	fi
 	if ! git -C "$dir" cat-file -e "$commit^{commit}" 2>/dev/null; then
 		logmsg "  FETCH $url @ ${commit:0:12}"
-		# 网络抖动（TLS/HTTP2 framing）不算“上游不可用”。重试 3 次，最后一次
-		# 强制 HTTP/1.1；仍然失败才判 SOURCE_UNAVAILABLE，绝不降级到分支头。
-		while [ "$try" -le 3 ]; do
-			if [ "$try" = 3 ]; then
-				git -c http.version=HTTP/1.1 -C "$dir" fetch --quiet --depth 1 \
-					origin "$commit" >>"$LOG" 2>&1 && ok=1
-			else
-				git -C "$dir" fetch --quiet --depth 1 origin "$commit" \
-					>>"$LOG" 2>&1 && ok=1
+		# 网络抖动（TLS/HTTP2 framing、上游短时不通）不算“上游不可用”。最多 5 次，
+		# 退避 5/10/20/40 s，最后一次强制 HTTP/1.1。每次带低速超时：低于 1 KiB/s
+		# 持续 60 s 就放弃这一次（2026-11-28 #165 单次挂 4.5 分钟才返回，3 次尝试
+		# 烧掉 14 分钟整轮作废）。仍然失败才判 SOURCE_UNAVAILABLE，绝不降级到分支头。
+		local attempts=5 sleep_s=5 http_opt=()
+		while [ "$try" -le "$attempts" ]; do
+			http_opt=()
+			[ "$try" -ge "$attempts" ] && http_opt=(-c http.version=HTTP/1.1)
+			if git -C "$dir" "${http_opt[@]}" \
+				-c http.lowSpeedLimit=1024 -c http.lowSpeedTime=60 \
+				fetch --quiet --depth 1 origin "$commit" >>"$LOG" 2>&1; then
+				ok=1
+				break
 			fi
-			[ "$ok" = 1 ] && break
-			[ "$try" -lt 3 ] && logmsg "  RETRY fetch 第 $((try + 1)) 次：$url"
+			[ "$try" -lt "$attempts" ] \
+				&& logmsg "  RETRY fetch 第 $((try + 1)) 次（${sleep_s}s 后）：$url"
 			try=$((try + 1))
-			[ "$try" -le 3 ] && sleep 5
+			if [ "$try" -le "$attempts" ]; then
+				sleep "$sleep_s"
+				sleep_s=$((sleep_s * 2))
+			fi
 		done
 		[ "$ok" = 1 ] || die 2 "SOURCE_UNAVAILABLE: $url @ $commit 取不到（不降级到分支头）"
 	fi

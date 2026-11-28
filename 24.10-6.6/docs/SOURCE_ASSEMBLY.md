@@ -41,9 +41,12 @@
 不能用 `set +e`——`ERR` trap 的触发条件不看 `errexit`，`set +e` 挡不住它（2026-11-14
 的 exit 5 就是这样被改写成 4 的）。
 
-`SOURCE_UNAVAILABLE` 只在**重试之后**才判：每个 pin 最多取 3 次（间隔 5 秒，第三次
-强制 `http.version=HTTP/1.1`，规避 TLS/HTTP2 framing 这类网络抖动）。重试仍失败就
-停止，**绝不降级到分支头**——宁可这次装配失败，也不要产出无法归因的树。
+`SOURCE_UNAVAILABLE` 只在**重试之后**才判：每个 pin 最多取 5 次（退避 5/10/20/40 秒，
+最后一次强制 `http.version=HTTP/1.1`，规避 TLS/HTTP2 framing 这类网络抖动）。每次
+fetch 都带低速超时 `http.lowSpeedLimit=1024` / `http.lowSpeedTime=60`：传输速率低于
+1 KiB/s 持续 60 秒就放弃这一次，而不是挂几分钟（2026-11-28 的 sources #165 单次挂
+4.5 分钟，3 次尝试烧掉 14 分钟、整轮作废）。重试仍失败就停止，**绝不降级到分支头**
+——宁可这次装配失败，也不要产出无法归因的树。
 
 三处顺序不能换，脚本里有注释：
 
