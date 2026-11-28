@@ -180,6 +180,14 @@ CONFIG_PACKAGE_ca-certificates=y
 # 系统 → 挂载点 页面（页面本体在 luci-mod-system 里，已选）。24.10 有它，
 # 本树原先漏了，2026-11-22 按用户要求补回。
 CONFIG_PACKAGE_block-mount=y
+# overlay 文件系统（2026-11-28 方案 A）：overlay 在 GPT 的 p29（rootfs_data，
+# 512 MiB），fstools 在 preinit 用 mkfs.f2fs 格式化（超过 F2FS_MINSIZE 就选
+# f2fs），挂载需要 f2fs.ko。fstools 不依赖 f2fs-tools，不显式选包就不会进镜像。
+CONFIG_PACKAGE_kmod-fs-f2fs=y
+CONFIG_PACKAGE_kmod-crypto-crc32=y
+CONFIG_PACKAGE_mkf2fs=y
+CONFIG_PACKAGE_f2fsck=y
+CONFIG_PACKAGE_libf2fs=y
 # 基础变体：dnsmasq-full（nftset/conntrack，openclash/passwall 需要）、
 # ip-full（passwall 的 ip 规则）、firewall4。默认变体必须显式关掉，否则
 # 两套实现会同时安装 /usr/sbin/ip、/usr/sbin/dnsmasq 并触发文件冲突。

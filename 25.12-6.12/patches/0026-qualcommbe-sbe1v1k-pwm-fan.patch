@@ -25,9 +25,9 @@ Status: static only, NOT TESTED on hardware.
 ---
 --- a/target/linux/qualcommbe/files/arch/arm64/boot/dts/qcom/ipq9574-sbe1v1k.dts
 +++ b/target/linux/qualcommbe/files/arch/arm64/boot/dts/qcom/ipq9574-sbe1v1k.dts
-@@ -62,6 +62,87 @@
- 	chosen {
- 		bootargs-append = " fstools_ignore_partname=1";
+@@ -46,6 +46,87 @@
+ 		ethernet2 = "/soc@0/dp3";
+ 		ethernet3 = "/soc@0/dp4";
  	};
 +
 +	/*
@@ -113,7 +113,7 @@ Status: static only, NOT TESTED on hardware.
  };
  
  /*
-@@ -271,6 +352,36 @@
+@@ -255,6 +336,36 @@
  			bias-pull-down;
  		};
  	};

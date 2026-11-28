@@ -397,9 +397,11 @@ _mmc="$SRC/buildroot/target/linux/feeds/ipq95xx/base-files/lib/upgrade/mmc.sh"
 # rsync -a 复制就变成 755。指纹逐位比较权限，所以在这里按审计值恢复。
 chmod 0744 "$_mmc"
 [ "$(stat -c '%a' "$_mmc")" = 744 ] || die 4 "mmc.sh 权限应为 744，实际 $(stat -c '%a' "$_mmc")"
+# 2026-11-28 方案 A：mmc.sh 改写为重置 rootfs_data（p29）方案，已知哈希随之
+# 更新；known-delta.conf 里该文件登记为 changed。
 [ "$(sha256sum "$_mmc" | cut -d' ' -f1)" = \
-  "44e461792b8969d655970a4cc054e4ad3a6d083828eed5578906be38139c7898" ] \
-	|| die 4 "mmc.sh 内容与审计树不符"
+  "ec5b4f86c1287a3c8d87db05d7fb93815fb64758ba8309a708fa22d0f663f861" ] \
+	|| die 4 "mmc.sh 内容与计划 A 版本不符"
 
 # eth0 挂桥的事件驱动钩子（2026-11-15 取代每秒轮询）。known-delta 把它们登记为
 # fresh-only，这里逐条验证：文件确实进了目标 base-files、可执行、且调用既有 helper。

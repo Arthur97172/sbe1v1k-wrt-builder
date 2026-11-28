@@ -69,14 +69,19 @@
 		stdout-path = "serial0:115200n8";
 
 		/*
-		 * S1 carries the same option.  S1 also appends
-		 * "cnss2.enable_mlo_support=1", which only applies to the qcawifi
-		 * stack and is deliberately not carried over.
+		 * No bootargs-append here on purpose.  Earlier revisions appended
+		 * "fstools_ignore_partname=1" so fstools fell through to the
+		 * rootdisk driver and the overlay lived in an ext4 loop image at
+		 * the tail of the squashfs partition (~40 MiB).  Without the flag
+		 * the partname driver picks /dev/mmcblk0p29 (PARTNAME=rootfs_data,
+		 * 512 MiB) instead, which is where the overlay and upgrade backup
+		 * now go -- same design as the 25.12 lines.
 		 *
+		 * S1 also appends "cnss2.enable_mlo_support=1", which only applies
+		 * to the qcawifi stack and is deliberately not carried over.
 		 * RD's "pcie_pme=nomsi" is NOT copied: the vendor product DTB (S1)
 		 * does not set it, so it is not part of this board's boot contract.
 		 */
-		bootargs-append = " fstools_ignore_partname=1";
 	};
 };
 

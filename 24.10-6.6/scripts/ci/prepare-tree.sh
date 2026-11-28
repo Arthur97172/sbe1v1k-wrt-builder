@@ -56,6 +56,23 @@ sh -n "$UPG" || { echo "[prepare] 升级脚本语法错误：$UPG" >&2; exit 1; 
 grep -q '^sbe_detect_slot()' "$UPG" \
 	|| { echo "[prepare] 升级脚本缺少槽位探测函数 sbe_detect_slot" >&2; exit 1; }
 
+# Plan A：overlay 在独立的 rootfs_data 分区（p29，512 MiB f2fs）。
+# 设备树不得再把 fstools 赶回 rootdisk（尾部 loop ext4）路径；升级脚本必须
+# 清空/回填这个分区，而不是在 rootfs 尾部建 loop 文件系统。
+if grep -q 'fstools_ignore_partname' "$DTS"; then
+	echo "[prepare] 设备树仍带 fstools_ignore_partname（overlay 会退回 rootfs 尾部）" >&2
+	exit 1
+fi
+MMC="$BR/target/linux/feeds/ipq95xx/base-files/lib/upgrade/mmc.sh"
+[ -f "$MMC" ] || { echo "[prepare] 缺少升级脚本 $MMC" >&2; exit 1; }
+sh -n "$MMC" || { echo "[prepare] 升级脚本语法错误：$MMC" >&2; exit 1; }
+grep -q 'find_mmc_part rootfs_data' "$MMC" && grep -q 'dd if=/dev/zero of=' "$MMC" \
+	|| { echo "[prepare] mmc.sh 没有清空 rootfs_data 分区（overlay 将沿用旧内容）" >&2; exit 1; }
+if grep -q 'mkfs.ext4' "$MMC"; then
+	echo "[prepare] mmc.sh 仍在使用尾部 loop + mkfs.ext4 的旧方案" >&2
+	exit 1
+fi
+
 echo "[prepare] 重建 host-bin（Ubuntu runner 无 gnu* 前缀）"
 rm -rf "$PROJ/build/host-bin"
 mkdir -p "$PROJ/build/host-bin"

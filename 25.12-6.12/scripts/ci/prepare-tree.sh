@@ -194,10 +194,11 @@ if grep -qE '^[[:space:]]*ethernet[1-9][[:space:]]*=' \
 fi
 
 # 写入目标同样要在编译前断言。25.12 的 sysupgrade 镜像必须改成 tar 容器
-# （emmc_upgrade_tar 只认它），升级脚本必须按当前槽位写 eMMC，设备树必须把
-# fstools_ignore_partname=1 传给内核。缺任何一条，镜像要么什么都刷不进去
+# （emmc_upgrade_tar 只认它），升级脚本必须按当前槽位写 eMMC 并清空/回填独立
+# 的 rootfs_data 分区（p29，overlay 的落点），设备树不得再把 fstools 赶回
+# rootfs 尾部的 rootdisk 路径。缺任何一条，镜像要么什么都刷不进去
 # （default_do_upgrade 写 mtd 分区 "image"），要么内核与根文件系统落进不同
-# 槽位、overlay 跑到别的分区。宁可在这里失败，也不要等 3 小时后再验镜像。
+# 槽位、overlay 沿用旧内容。宁可在这里失败，也不要等 3 小时后再验镜像。
 UPG="$BR/target/linux/qualcommbe/ipq95xx/base-files/lib/upgrade/platform.sh"
 [ -f "$UPG" ] || { echo "补丁应用不完整：缺少升级脚本 $UPG" >&2; exit 1; }
 sh -n "$UPG" || { echo "升级脚本语法错误：$UPG" >&2; exit 1; }
@@ -208,9 +209,16 @@ grep -q 'spectrum,sbe1v1k' "$UPG" \
 grep -q 'IMAGE/sysupgrade.bin/squashfs := .*sysupgrade-tar' \
 	"$BR/target/linux/qualcommbe/image/ipq95xx.mk" \
 	|| { echo "补丁应用不完整：sysupgrade 镜像不是 tar 容器" >&2; exit 1; }
-grep -q 'fstools_ignore_partname=1' \
-	"$BR/target/linux/qualcommbe/files/arch/arm64/boot/dts/qcom/ipq9574-sbe1v1k.dts" \
-	|| { echo "补丁应用不完整：设备树没有 fstools_ignore_partname=1" >&2; exit 1; }
+# 2026-11-28 方案 A 起，overlay 在 GPT 的 p29（rootfs_data），由 fstools 的
+# partname 驱动按 PARTNAME 选中；设备树一旦再把 fstools_ignore_partname 传给
+# 内核，fstools 就退回 rootdisk 驱动，overlay 又跑到 rootfs 尾部的 loop ext4。
+if grep -q 'fstools_ignore_partname' \
+	"$BR/target/linux/qualcommbe/files/arch/arm64/boot/dts/qcom/ipq9574-sbe1v1k.dts"; then
+	echo "补丁应用异常：设备树仍带 fstools_ignore_partname（overlay 会退回 rootfs 尾部 loop ext4）" >&2
+	exit 1
+fi
+grep -q 'CI_DATAPART="rootfs_data"' "$UPG" \
+	|| { echo "补丁应用不完整：升级脚本没有 CI_DATAPART=rootfs_data（p29 不会被清空/回填）" >&2; exit 1; }
 # 端口角色只在 board.json 里声明：02_network 没有本板分支时 99-default_network
 # 会写 lan=eth0 / wan=eth1（少两个口，eth1 WAN 被划进 LAN 后上游断网）。
 # 与 24.10 一致：eth1（dp2，QCA8081 2.5G）= WAN，eth0/eth2/eth3 = LAN，

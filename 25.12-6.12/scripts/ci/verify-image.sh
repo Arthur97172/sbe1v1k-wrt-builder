@@ -24,8 +24,9 @@
 #      0x41000000，落在 NSS 保留区里，真机不启动）；
 #   8. sysupgrade 镜像的 tar 段齐全（CONTROL/kernel/root），kernel 段与发布的
 #      FIT 逐字节一致；
-#   9. 镜像里的升级脚本按当前槽位写 eMMC（写死槽位会让升级写进没人读的分区，
-#      而 default_do_upgrade 在这块板上只会去写 mtd 分区 "image"）。
+#   9. 镜像里的升级脚本按当前槽位写 eMMC 并清空/回填 rootfs_data（p29，overlay
+#      的落点；写死槽位会让升级写进没人读的分区，而 default_do_upgrade 在这块
+#      板上只会去写 mtd 分区 "image"）；镜像含 mkfs.f2fs / fsck.f2fs / f2fs.ko。
 #
 # 用法：scripts/ci/verify-image.sh [工作区根目录]
 
@@ -112,15 +113,16 @@ if [ -n "$DTB" ] && [ -f "$DTB" ]; then
 		printf '%s\n' "$QPIC" | grep -q 'status = "disabled"' \
 			&& ok "DTB 中 QPIC NAND（spi@79b0000）已关闭" \
 			|| bad "DTB 中 QPIC NAND 未关闭：qspi 引脚复用会抢走 eMMC 的 sdc 引脚（v32 起不来的根因）"
-		# overlay 的位置：厂商 GPT 里有 rootfs_data 分区，fstools 默认会去用它；
-		# 本项目的模型是 overlay 建在 rootfs 分区尾部（升级时只需写 HLOS/rootfs
-		# 两个分区）。靠 chosen/bootargs-append 传 fstools_ignore_partname=1，
-		# 这个选项是 920-device_tree_cmdline.patch 提供的，缺了它 fstools 会改去
-		# 挂 rootfs_data，升级与恢复的语义都跟着变。
+		# overlay 的位置（2026-11-28 起与 6.18 上游一致）：fstools 的 partname
+		# 驱动按 PARTNAME=rootfs_data 选中 GPT 的 p29（512 MiB），overlay 不再
+		# 建在 rootfs 分区尾部。DTB 里不能出现 fstools_ignore_partname——它会把
+		# fstools 赶回 rootdisk 驱动，退回“尾部 loop ext4”的旧方案。
 		CHOSEN=$(awk '/^[[:space:]]*chosen \{/{on=1} on{print} on && /^[[:space:]]*\};/{exit}' "$DTBDEC")
-		printf '%s\n' "$CHOSEN" | grep -q 'fstools_ignore_partname=1' \
-			&& ok "DTB 的 chosen/bootargs-append 带 fstools_ignore_partname=1" \
-			|| bad "DTB 的 chosen 没有 fstools_ignore_partname=1（fstools 会改用 rootfs_data 分区）"
+		if printf '%s\n' "$CHOSEN" | grep -q 'fstools_ignore_partname'; then
+			bad "DTB 的 chosen 仍带 fstools_ignore_partname（overlay 会退回 rootfs 尾部的 loop ext4）"
+		else
+			ok "DTB 的 chosen 没有 fstools_ignore_partname（overlay 走 rootfs_data 分区）"
+		fi
 		# PWM 风扇（0025/0026）：控制器必须启用，pwm-fan 必须存在并挂上温控区。
 		# 缺任何一条，风扇都会停在 probe 时的 MAX_PWM（满速）。
 		PWMNODE=$(awk '/pwm@1941010/{on=1} on{print} on && /^[[:space:]]*\};/{exit}' "$DTBDEC")
@@ -649,6 +651,19 @@ else
 	bad "镜像缺少 pwm-fan.ko：CONFIG_PWM/SENSORS_PWM_FAN 未生效，风扇会停在满速"
 fi
 
+# overlay 文件系统（2026-11-28 方案 A）：overlay 在 GPT 的 p29（rootfs_data，
+# 512 MiB > fstools 的 F2FS_MINSIZE），fstools 在 preinit 用 mkfs.f2fs 格式化、
+# 挂载时用 f2fs.ko。fstools 不依赖 f2fs-tools 包，这些文件只能靠 seed 显式选包
+# 带进来；缺任何一件，首次启动建不出 /overlay（根文件系统只读）。
+for f in usr/sbin/mkfs.f2fs usr/sbin/fsck.f2fs; do
+	[ -x "$ROOTFS/$f" ] && ok "存在 /$f" || bad "缺少 /$f：rootfs_data 分区无法格式化/检查"
+done
+if find "$ROOTFS/lib/modules" -name 'f2fs.ko*' | grep -q .; then
+	ok "镜像含 f2fs.ko（kmod-fs-f2fs）"
+else
+	bad "镜像缺少 f2fs.ko：rootfs_data 分区挂不上，/overlay 不存在"
+fi
+
 # Stage 2.6：校准生成器必须在镜像里，且在 kmodloader 之前执行
 # （/etc/init.d/boot START=10 调用 kmodloader，kmod-ath12k 在 modules.d 里）。
 for f in usr/lib/sbe1v1k/wifi-cal etc/init.d/sbe-wifi-cal; do
@@ -677,6 +692,8 @@ elif ! grep -q 'spectrum,sbe1v1k' "$UPG_IMG"; then
 	bad "升级脚本没有 spectrum,sbe1v1k 分支（会落到 default_do_upgrade 写 mtd）"
 elif ! grep -q 'emmc_do_upgrade' "$UPG_IMG"; then
 	bad "升级脚本没有调用 emmc_do_upgrade"
+elif ! grep -q 'CI_DATAPART="rootfs_data"' "$UPG_IMG"; then
+	bad "升级脚本没有 CI_DATAPART=rootfs_data（-n 不会清空 p29，旧 overlay 会留到新系统）"
 elif [ -f "$UPG_SRC" ] && ! cmp -s "$UPG_SRC" "$UPG_IMG"; then
 	bad "镜像里的 /lib/upgrade/platform.sh 与装配树不一致"
 else

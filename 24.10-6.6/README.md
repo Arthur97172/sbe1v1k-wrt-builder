@@ -428,7 +428,9 @@ fse=Y 默认需在 `firstboot -y` 后才是运行态。同晚经用户批准执�
 `/etc/modules.conf` 与 `/rom` 一致、ath12k 运行态 fse=Y、三频 Wi-Fi 与
 eth1=WAN 角色正常、dmesg 噪声 0。注意 firstboot 会连 dropbear 主机密钥
 一起清掉，执行后新 SSH 连接握手即被重置（设备本身正常），当时改由
-LuCI ubus 触发重启。
+LuCI ubus 触发重启。这段描述对应 Plan A 之前的尾部 overlay 设计；
+2026-11-28 起 overlay 在 p29（rootfs_data），`-n` 由 mmc.sh 自己清空该
+分区，不再有“恢复系统的 -n 清不到”的问题。
 
 安全边界（楔死态实测，务必遵守）：楔死时只可读 sysfs 计数器、
 `/sys/ssdk/packet_counter` 和 `ssdk_sh debug reg`；读
@@ -932,8 +934,11 @@ sbe1v1k DTS 由 make 每次拷进新树，无需手工处理。CI 用的内核�
 
 镜像格式是 `pad-rootfs-64k | sysupgrade-tar | append-metadata`，即
 `sysupgrade-spectrum_sbe1v1k/{CONTROL,kernel,root}` 的 tar 包：`mmc.sh` 把
-`kernel` 写进 HLOS 分区、`root` 写进 rootfs 分区，再在 rootfs 尾部就地建 ext4
-overlay。
+`kernel` 写进 HLOS 分区、`root` 写进 rootfs 分区，然后重置 rootfs_data 分区
+（p29）：`-n` 清空它头部 4 KiB（下一次启动 fstools 视为未格式化，在 preinit
+用 `mkfs.f2fs` 重新格式化），`-k` 把配置备份（gzip tar）直接写到分区开头，
+下一次启动由 fstools 解包并由 `80_mount_root` 还原。overlay 本体在 p29 上
+（512 MiB f2fs），与 25.12 两条线一致。
 
 板子的 eMMC 是 QSDK 的 A/B 布局：`0:HLOS` + `rootfs` 与 `0:HLOS_1` + `rootfs_1`，
 SBL 按 `0:BOOTCONFIG` / `0:BOOTCONFIG1` 选一组，U-Boot 再按选中的那组注入
@@ -946,14 +951,16 @@ SBL 按 `0:BOOTCONFIG` / `0:BOOTCONFIG1` 选一组，U-Boot 再按选中的那�
 
 - **认不出槽位就拒绝写入**（`PARTNAME` 既不是 `rootfs` 也不是 `rootfs_1`）：
   宁可升级失败，也不把内核和根文件系统写进不同槽位。
-- 写入前核对 tar 里 `kernel` / `root` 段的字节数与目标分区大小，rootfs 尾部
-  还要至少留 8 MiB 给 overlay（ext4 在 1 MiB 上也能格式化，但 overlay 一写就满、
-  变成只读，症状比拒绝刷机难查得多，所以闸门设得比最小值高），放不下就失败
+- 写入前核对 tar 里 `kernel` / `root` 段的字节数与目标分区大小，放不下就失败
   （否则会写一半、留下坏根文件系统）。
-- `rootfs_data`：bootargs 带 `fstools_ignore_partname=1`，fstools 不会使用板上
-  名为 `rootfs_data` 的 GPT 分区，overlay 建在 rootfs 分区尾部。厂商出厂固件
-  也是这个模型（真机上 `/overlay` 是 `/dev/loop0`，挂在 rootfs 分区 offset
-  处），我们与之保持一致。
+- `rootfs_data`（2026-11-28 Plan A 起）：设备树不再追加
+  `fstools_ignore_partname=1`，fstools 的 partname 驱动直接选中板上名为
+  `rootfs_data` 的 p29 分区，overlay 就是它的 f2fs 根；`pad-rootfs-64k` 保留，
+  万一 p29 缺失，rootdisk 驱动仍会在 rootfs 尾部兜底建一个小 overlay。
+  从旧镜像（尾部 loop ext4 方案）`-k` 升级时，旧系统的备份会写进旧的尾部
+  overlay 而不是 p29，新系统起来后配置是默认值——刷机流程本来就一律
+  `-n`，这个差异不影响。恢复模式 RAM 系统（官方 6.18.60 SNAPSHOT）的
+  `emmc.sh` 带 `CI_DATAPART=rootfs_data`，走它刷机时 p29 同样会被 `-n` 清空。
 - 该文件由 `prepare-tree.sh` 每次构建用 `build/p-b/files/base-files/` 的副本
   覆盖（`sources-v1` 里的版本是导出时的旧版），`verify-image.sh` 再核对镜像里
   的那一份与装配树逐字节一致。

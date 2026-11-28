@@ -579,6 +579,35 @@ wmod=$(find "$ROOTFS/lib/modules" -name 'wireguard.ko*' -print -quit 2>/dev/null
 	&& ok "存在 wireguard 内核模块（${wmod#"$ROOTFS"/}）" \
 	|| bad "缺少 wireguard 内核模块（kmod-wireguard 未编出）"
 
+# ---- Plan A：overlay 在 rootfs_data 分区（f2fs）-----------------------------
+# 首启时 fstools 在 preinit 用 mkfs.f2fs 格式化 p29，缺工具会静默退回 tmpfs
+# overlay（配置重启即丢）；缺内核模块则挂不上，同样退回 tmpfs。
+for f in usr/sbin/mkfs.f2fs usr/sbin/fsck.f2fs; do
+	[ -e "$ROOTFS/$f" ] \
+		&& ok "存在 /$f" \
+		|| bad "缺少 /$f（rootfs_data 无法格式化/检查，overlay 会退回 tmpfs）"
+done
+fmod=$(find "$ROOTFS/lib/modules" -name 'f2fs.ko*' -print -quit 2>/dev/null || true)
+[ -n "$fmod" ] \
+	&& ok "存在 f2fs 内核模块（${fmod#"$ROOTFS"/}）" \
+	|| bad "缺少 f2fs 内核模块（kmod-fs-f2fs 未编出，p29 挂不上）"
+MMC_SRC="$BR/target/linux/feeds/ipq95xx/base-files/lib/upgrade/mmc.sh"
+MMC_IMG="$ROOTFS/lib/upgrade/mmc.sh"
+if [ ! -f "$MMC_IMG" ]; then
+	bad "镜像缺少 /lib/upgrade/mmc.sh"
+elif ! grep -q 'find_mmc_part rootfs_data' "$MMC_IMG"; then
+	bad "镜像里的 mmc.sh 没有处理 rootfs_data 分区（升级不会清空 overlay）"
+elif [ -f "$MMC_SRC" ] && ! cmp -s "$MMC_SRC" "$MMC_IMG"; then
+	bad "镜像里的 /lib/upgrade/mmc.sh 与装配树不一致"
+else
+	ok "mmc.sh 重置 rootfs_data 分区且与装配树一致"
+fi
+if grep -q '8388608' "$UPG_IMG" 2>/dev/null; then
+	bad "platform.sh 仍为尾部 overlay 保留 8 MiB（rootfs 分区门槛未撤销）"
+else
+	ok "platform.sh 不再要求 rootfs 尾部余量"
+fi
+
 if [ -f "$ROOTFS/usr/lib/opkg/status" ]; then
 	n=$(grep -c '^Package:' "$ROOTFS/usr/lib/opkg/status")
 	ok "包数量 $n"

@@ -539,8 +539,9 @@ do_upgrade() {
 	v "Performing system upgrade..."
 	case "$(board_name)" in
 	spectrum,sbe1v1k)
-		# mmc.sh writes kernel/root and creates rootfs_data itself,
-		# then reboots; no /proc/boot_info A/B handling involved.
+		# mmc.sh writes kernel/root, resets the rootfs_data partition
+		# (wipe for -n, config backup for -k), then reboots; no
+		# /proc/boot_info A/B handling involved.
 		# This function is the "sysupgrade -a" (alive) path only;
 		# do_stage2 calls platform_do_upgrade "$IMAGE" directly.
 		platform_do_upgrade "$IMAGE" || return 1
@@ -584,10 +585,9 @@ platform_do_upgrade() {
 		echo "当前启动槽位：${kernelname} / ${rootfsname}"
 
 		sbe_check_size "$1" kernel "$kernelname" || return 1
-		# 根文件系统之后要就地建 ext4 overlay。ext4 最小能建出 ~1 MiB 的
-		# 文件系统，但 overlay 太小会在写满后变成只读，症状比拒绝刷机难查
-		# 得多，所以尾部留够 8 MiB 才放行。
-		sbe_check_size "$1" root "$rootfsname" 8388608 || return 1
+		# overlay 在独立的 rootfs_data 分区（p29，512 MiB f2fs），rootfs
+		# 分区不再需要尾部余量，只校验镜像放得下。
+		sbe_check_size "$1" root "$rootfsname" || return 1
 
 		mmc_do_upgrade "$1"
 		return 0

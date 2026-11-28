@@ -517,7 +517,8 @@ B 刷入后 eth1 绑定 `driver [Qualcomm QCA8081]`，USB 2.5G 卡直连 eth1 �
 `default_do_upgrade` → `mtd write - image`，而板上没有名为 `image` 的 MTD 分区，
 **升级什么也不会发生**（固件照样重启回旧系统）。
 
-三处改动：
+两处改动（2026-11-28 方案 A 起；overlay 改在 GPT 的 `rootfs_data` 分区 p29，
+不再需要给 `rootfs` 分区尾部留余量，也不再给 `chosen` 加 `bootargs-append`）：
 
 1. **镜像格式**（`target/linux/qualcommbe/image/ipq95xx.mk`）：
 
@@ -534,7 +535,8 @@ B 刷入后 eth1 绑定 `driver [Qualcomm QCA8081]`，USB 2.5G 卡直连 eth1 �
    （`sysupgrade-spectrum_sbe1v1k/{CONTROL,kernel,root}`），但不产出
    `factory.bin`——发布资产固定三个。原布局（内核 + `pad-to 64k` + 根文件系统）
    只有厂商的 mtd/dumpimage 流程认得，`emmc_upgrade_tar` 读不了。`pad-rootfs`
-   也去掉了：它调用 `padjffs2`，会往 squashfs 后面追加 JFFS2 EOF 标记。
+   也去掉了：它调用 `padjffs2`，会往 squashfs 后面追加 JFFS2 EOF 标记；overlay
+   不在这两个分区上，`rootfs` 分区也不再需要尾部余量。
 
 2. **升级脚本**（`target/linux/qualcommbe/ipq95xx/base-files/lib/upgrade/platform.sh`
    的 `spectrum,sbe1v1k` 分支）：写回**当前正在运行的槽位**，不碰 bootconfig。
@@ -548,26 +550,31 @@ B 刷入后 eth1 绑定 `driver [Qualcomm QCA8081]`，USB 2.5G 卡直连 eth1 �
      因此 `platform_pre_upgrade`（pivot 之前）把结论写进
      `/tmp/.sbe_upgrade_slot`，pivot 时 `/tmp` 被整体移进新根，文件不会丢。
    - 写之前比大小：`kernel` 段不得大于 `0:HLOS`，`root` 段不得大于 `rootfs`
-     且尾部至少留 8 MiB（overlay 就地建在 rootfs 分区尾部；1 MiB 也能格式化，
-     但一写就满变只读，闸门故意设得比最小值高）。
-   - 判断成立后设 `CI_KERNPART`/`CI_ROOTPART` 并调用 `emmc_do_upgrade` →
-     `emmc_upgrade_tar`：先清零内核前 8 个扇区（写入期间不留下可启动的旧内核），
-     写 root，再把块数按 64 KiB 对齐，最后写内核。配置备份由
-     `platform_copy_config` → `emmc_copy_config` 写回新根文件系统尾部。
+     （overlay 在独立的 `rootfs_data` 分区，`rootfs` 分区不再需要尾部余量）。
+   - 判断成立后设 `CI_KERNPART`/`CI_ROOTPART`/`CI_DATAPART` 并调用
+     `emmc_do_upgrade` → `emmc_upgrade_tar`：先清零内核前 8 个扇区（写入期间
+     不留下可启动的旧内核），写 root，再把块数按 64 KiB 对齐，最后写内核。
+     `CI_DATAPART="rootfs_data"` 让 `emmc.sh` 处理 GPT 的 p29：`-n` 清零前
+     8 个扇区、`-k` 把配置备份 dd 到分区开头；配置备份由
+     `platform_copy_config` → `emmc_copy_config` 走同一条路径。
    - 其他板子的分支原样保留（`8devices,kiwi-dvk` 与 `default_do_upgrade`）。
 
-3. **`rootfs_data` 模型**（`ipq9574-sbe1v1k.dts` 的 `chosen`）：加
-   `bootargs-append = " fstools_ignore_partname=1"`，与厂商产品 DTB（S1）一致。
-   不传这个选项时 fstools 会去挂 GPT 里那个 `rootfs_data` 分区，overlay 就跑到
-   升级不写的分区里；传了以后 overlay 在 `rootfs` 分区尾部，跟着根文件系统一起
-   被替换。`bootargs-append` 由 `target/linux/generic/hack-6.12/920-device_tree_cmdline.patch`
-   提供：U-Boot 注入的 `bootargs`（含 `root=PARTUUID=…`）之后拼接这一段。
+3. **overlay 在 `rootfs_data` 分区**（2026-11-28 方案 A）：GPT 里 p29 的
+   `PARTNAME=rootfs_data`（512 MiB）由 fstools 的 partname 驱动选中；
+   `block_volume_format()` 看到分区超过 `F2FS_MINSIZE`（150 MiB）就用
+   `mkfs.f2fs -q -f -l rootfs_data` 格式化（内核模块 `f2fs.ko`）。板级 DTS 的
+   `chosen` 保持上游原样，**不带** `fstools_ignore_partname`——带了它会退回
+   rootdisk 驱动，把 overlay 建到 `rootfs` 分区尾部的 loop ext4 里。
+   与 24.10-6.6 及 6.18 上游（`CI_DATAPART="rootfs_data"`）同一设计。
+   镜像必须显式带 `kmod-fs-f2fs`/`mkf2fs`/`f2fsck`/`libf2fs`（seed 与
+   `required-packages.txt`），因为 fstools 本身不依赖 f2fs-tools。
 
 CI 断言：`prepare-tree.sh` 在编译前检查镜像配方是 tar、升级脚本有
-`sbe_detect_slot` 与 `spectrum,sbe1v1k` 分支、设备树带
-`fstools_ignore_partname=1`；`verify-image.sh` 再从最终镜像里取 tar 段、比对
-`kernel` 段与发布的 FIT、反编译 DTB 查 `chosen`、并把镜像里的
-`/lib/upgrade/platform.sh` 与装配树逐字节比对。
+`sbe_detect_slot`、`spectrum,sbe1v1k` 分支与 `CI_DATAPART="rootfs_data"`、
+设备树**不带** `fstools_ignore_partname`；`verify-image.sh` 再从最终镜像里取
+tar 段、比对 `kernel` 段与发布的 FIT、反编译 DTB 查 `chosen` 与 pwm、确认镜像
+含 `mkfs.f2fs`/`fsck.f2fs`/`f2fs.ko`，并把镜像里的 `/lib/upgrade/platform.sh`
+与装配树逐字节比对。
 
 本地增量构建要注意：`package/base-files/Makefile:18` 的 `PKG_FILE_DEPENDS` 只登记
 了 `$(GENERIC_PLATFORM_DIR)/base-files/`，**不含**本子目标的
