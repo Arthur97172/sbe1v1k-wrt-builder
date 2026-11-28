@@ -81,6 +81,7 @@ func runCheck(args []string) {
 	host := fs.String("host", "192.168.1.1", "设备地址")
 	local := fs.String("local", "", "本机在该网段上的源地址（必填）")
 	expect := fs.String("expect", "any", "ram|firmware|any")
+	marker := fs.String("marker", "", "要求该文件已不存在（证明 overlay 被清空）")
 	fs.Parse(args)
 	if *local == "" {
 		logf("必须提供 --local")
@@ -94,7 +95,7 @@ func runCheck(args []string) {
 	}
 	defer c.Close()
 
-	const probe = `. /etc/openwrt_release 2>/dev/null; ` +
+	probe := `. /etc/openwrt_release 2>/dev/null; ` +
 		`echo "MODEL=$(cat /tmp/sysinfo/model 2>/dev/null)"; ` +
 		`echo "REV=$DISTRIB_REVISION"; ` +
 		`echo "DESC=$DISTRIB_DESCRIPTION"; ` +
@@ -103,6 +104,9 @@ func runCheck(args []string) {
 		`echo "ROOTFS=$(awk '$2=="/"{print $3}' /proc/mounts)"; ` +
 		`echo "ROOTSRC=$(awk '$2=="/"{print $1}' /proc/mounts)"; ` +
 		`echo "OVERLAY=$(awk '$2=="/overlay"{print $1}' /proc/mounts)"`
+	if *marker != "" {
+		probe += `; echo "MARKER=$([ -e ` + shellQuote(*marker) + ` ] && echo present || echo absent)"`
+	}
 	out, err := runCommand(c, probe, 20*time.Second)
 	if err != nil {
 		logf("读取设备指纹失败：%v", err)
@@ -112,13 +116,19 @@ func runCheck(args []string) {
 		fmt.Printf("  %s\n", line)
 	}
 
-	model, rootfs := "", ""
+	model, rootfs, overlay, markerState := "", "", "", ""
 	for _, line := range strings.Split(out, "\n") {
 		if strings.HasPrefix(line, "MODEL=") {
 			model = strings.TrimPrefix(line, "MODEL=")
 		}
 		if strings.HasPrefix(line, "ROOTFS=") {
 			rootfs = strings.TrimPrefix(line, "ROOTFS=")
+		}
+		if strings.HasPrefix(line, "OVERLAY=") {
+			overlay = strings.TrimPrefix(line, "OVERLAY=")
+		}
+		if strings.HasPrefix(line, "MARKER=") {
+			markerState = strings.TrimPrefix(line, "MARKER=")
 		}
 	}
 	// 恢复系统的 cmdline 同样带着 root=/dev/mmcblk0p27（FIT 的 config），
@@ -148,6 +158,25 @@ func runCheck(args []string) {
 		}
 		logf("已确认：新固件已从 eMMC 启动（rootfs=%s）", rootfs)
 	default:
+	}
+
+	if *marker != "" {
+		// 标记文件是我们恢复出厂前写在 /overlay 里的。firstboot 清空 overlay 后
+		// 它必须消失；但它消失也可能只是 /overlay 没挂上——两种都不算通过。
+		if overlay == "" {
+			logf("无法确认 overlay 已清空：/overlay 没有挂载，标记文件是否存在无从判断")
+			os.Exit(3)
+		}
+		switch markerState {
+		case "absent":
+			logf("已确认：overlay 已清空（标记文件 %s 已消失，overlay=%s）", *marker, overlay)
+		case "present":
+			logf("指纹不符：标记文件 %s 仍在，overlay 没有被清空", *marker)
+			os.Exit(3)
+		default:
+			logf("读取标记文件状态失败（设备输出里没有 MARKER= 行）")
+			os.Exit(2)
+		}
 	}
 }
 
@@ -312,6 +341,73 @@ func runSysupgrade(args []string) {
 		return
 	}
 	logf("sysupgrade 命令已正常返回（未观察到会话断开）")
+}
+
+// shellQuote 把参数包成远端 sh 的单引号字符串。
+func shellQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+// runFactoryReset 在新固件上清空 overlay 并恢复出厂配置：
+// 先在 /overlay 写标记文件（供恢复出厂后核对），再 firstboot -y，最后重启。
+// 刷写本身不依赖这一步；失败时脚本只当警告，不改写刷机结论。
+func runFactoryReset(args []string) {
+	fs := flag.NewFlagSet("factoryreset", flag.ExitOnError)
+	host := fs.String("host", "192.168.1.1", "设备地址")
+	local := fs.String("local", "", "本机在该网段上的源地址（必填）")
+	marker := fs.String("marker", "/overlay/.sbe-flash-marker", "写在 overlay 上的标记文件，重启后应消失")
+	fs.Parse(args)
+	if *local == "" {
+		logf("必须提供 --local")
+		os.Exit(1)
+	}
+
+	c, err := sshDial(*host, *local, 10*time.Second)
+	if err != nil {
+		logf("SSH 连接失败：%v", err)
+		os.Exit(2)
+	}
+	defer c.Close()
+
+	out, _ := runCommand(c, ": > "+shellQuote(*marker)+" && echo MARKER_OK || echo MARKER_FAIL", 15*time.Second)
+	markerOK := strings.Contains(out, "MARKER_OK")
+	if markerOK {
+		logf("已在设备上写标记文件 %s（恢复出厂后它会消失，用来证明 overlay 真的被清空）", *marker)
+	} else {
+		logf("警告：标记文件写入失败；恢复出厂仍会执行，但之后无法自动证明 overlay 已清空")
+	}
+
+	logf("执行 firstboot -y（清空 overlay，恢复出厂配置）")
+	out, err = runCommand(c, "firstboot -y; echo FIRSTBOOT_RC=$?", 180*time.Second)
+	if txt := strings.TrimSpace(out); txt != "" {
+		for _, line := range strings.Split(txt, "\n") {
+			fmt.Printf("  | %s\n", line)
+		}
+	}
+	rc := ""
+	for _, line := range strings.Split(out, "\n") {
+		if strings.HasPrefix(line, "FIRSTBOOT_RC=") {
+			rc = strings.TrimPrefix(line, "FIRSTBOOT_RC=")
+		}
+	}
+	markerWord := "skipped"
+	if markerOK {
+		markerWord = "created"
+	}
+	fmt.Printf("MARKER=%s\n", markerWord)
+	switch {
+	case err != nil && rc == "":
+		logf("恢复出厂失败：%v", err)
+		os.Exit(5)
+	case rc != "0":
+		logf("恢复出厂失败：firstboot 退出码 %q", rc)
+		os.Exit(5)
+	}
+	logf("恢复出厂已完成（firstboot 成功，配置会在重启后重新生成）")
+
+	// 重启会打断 SSH 会话，runCommand 的报错属预期，不处理。
+	runCommand(c, "sync; reboot", 15*time.Second)
+	logf("已下发重启；设备将以出厂默认配置重新启动")
 }
 
 func sshDial(host, localIP string, timeout time.Duration) (*ssh.Client, error) {

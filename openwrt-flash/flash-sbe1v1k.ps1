@@ -4,13 +4,14 @@
 # 用户只需要：确认有线网卡、确认要刷的固件；其余地址配置与流程自动化。
 #
 # 直接双击 flash-sbe1v1k.cmd 即可；命令行参数：
-#   .\flash-sbe1v1k.ps1 [-Iface 名称] [-SecondIface 名称] [-Firmware 路径] [-DryRun]
+#   .\flash-sbe1v1k.ps1 [-Iface 名称] [-SecondIface 名称] [-Firmware 路径] [-DeviceIp 新固件管理IP] [-DryRun]
 
 #Requires -Version 5.1
 param(
     [string]$Iface = "",
     [string]$SecondIface = "",
     [string]$Firmware = "",
+    [string]$DeviceIp = "",
     [switch]$DryRun
 )
 
@@ -26,10 +27,23 @@ $Assets    = Join-Path $ScriptDir 'assets'
 $RecoveryHostIp = '172.16.252.252'
 $RecoveryMask   = '255.255.0.0'
 $RecoveryPrefix = 16
-$DeviceIp       = '192.168.1.1'
+# 恢复系统（RAM）的地址固定，写死在启动器行为里
+$RecoveryDeviceIp = '192.168.1.1'
 $LanHostIp      = '192.168.1.2'
 $LanMask        = '255.255.255.0'
 $FirmwareDir    = 'firmware'
+
+# 新固件的管理地址；刷入的固件不一定是 192.168.1.1
+if ($DeviceIp) { $TargetIp = $DeviceIp } else { $TargetIp = $RecoveryDeviceIp }
+$parsed = $null
+if (-not [System.Net.IPAddress]::TryParse($TargetIp, [ref]$parsed)) {
+    Write-Host "[错误] -DeviceIp 不是合法的 IPv4 地址：$TargetIp" -ForegroundColor Red
+    exit 2
+}
+
+# 刷写后阶段的本机地址与 /32 路由（新固件地址可以与恢复系统不同）
+$script:PostDeviceIp = ''
+$script:PostLocalIp  = ''
 
 # ---------------------------------------------------------------- 输出与交互
 
@@ -73,6 +87,7 @@ if (-not (Test-Admin) -and -not $DryRun) {
     if ($Iface)       { $argList += @('-Iface', "`"$Iface`"") }
     if ($SecondIface) { $argList += @('-SecondIface', "`"$SecondIface`"") }
     if ($Firmware)    { $argList += @('-Firmware', "`"$Firmware`"") }
+    if ($DeviceIp)    { $argList += @('-DeviceIp', "`"$DeviceIp`"") }
     try {
         Start-Process powershell.exe -Verb RunAs -ArgumentList $argList | Out-Null
     } catch {
@@ -242,6 +257,7 @@ function Select-FirmwareFile($preset) {
 
 $script:ChangedAdapters = @{}
 $script:RestoreRoute    = $null
+$script:SshRouteIp      = ''
 $script:FirewallRule    = $null
 
 function Save-AdapterConfig($adapter) {
@@ -362,20 +378,79 @@ function Remove-FirewallRule {
     }
 }
 
-function Ensure-SshRoute($adapter) {
+function Ensure-SshRoute($adapter, $dstIp) {
     if ($DryRun) {
-        Info "[演练] New-NetRoute 192.168.1.1/32 via $($adapter.Name)"
+        Info "[演练] New-NetRoute $dstIp/32 via $($adapter.Name)"
         return
     }
-    Remove-NetRoute -DestinationPrefix "$DeviceIp/32" -Confirm:$false -ErrorAction SilentlyContinue
-    New-NetRoute -DestinationPrefix "$DeviceIp/32" -InterfaceIndex $adapter.ifIndex -AddressFamily IPv4 -ErrorAction Stop | Out-Null
+    # 先撤掉上一次为别的地址加的路由，再为当前目标地址建 /32
+    if ($script:RestoreRoute -and $script:SshRouteIp -ne $dstIp) {
+        Remove-NetRoute -DestinationPrefix "$script:SshRouteIp/32" -Confirm:$false -ErrorAction SilentlyContinue
+    }
+    Remove-NetRoute -DestinationPrefix "$dstIp/32" -Confirm:$false -ErrorAction SilentlyContinue
+    New-NetRoute -DestinationPrefix "$dstIp/32" -InterfaceIndex $adapter.ifIndex -AddressFamily IPv4 -ErrorAction Stop | Out-Null
     $script:RestoreRoute = $true
+    $script:SshRouteIp = $dstIp
 }
 
 function Remove-SshRoute {
     if ($script:RestoreRoute) {
-        Remove-NetRoute -DestinationPrefix "$DeviceIp/32" -Confirm:$false -ErrorAction SilentlyContinue
+        Remove-NetRoute -DestinationPrefix "$($script:SshRouteIp)/32" -Confirm:$false -ErrorAction SilentlyContinue
         $script:RestoreRoute = $null
+        $script:SshRouteIp = ''
+    }
+}
+
+function ConvertTo-IPv4($text) {
+    $p = $null
+    if ([System.Net.IPAddress]::TryParse($text, [ref]$p) -and $p.AddressFamily -eq 'InterNetwork') { return $p.ToString() }
+    return ''
+}
+
+function Get-HostIpFor($devIp) {
+    # 从设备管理地址推导本机在同一 /24 上的地址：取 .2；设备本身是 .2 时取 .3
+    $parts = $devIp.Split('.')
+    $last = [int]$parts[3]
+    if ($last -eq 2) { $hostPart = 3 } elseif ($last -eq 3) { $hostPart = 2 } else { $hostPart = 2 }
+    return "$($parts[0]).$($parts[1]).$($parts[2]).$hostPart"
+}
+
+function Set-PostStage($adapter, $devIp) {
+    # 按当前目标地址切换本机配置；重复调用同一地址时什么都不做
+    $newLocal = Get-HostIpFor $devIp
+    if ($devIp -eq $script:PostDeviceIp -and $newLocal -eq $script:PostLocalIp) { return }
+    if ($DryRun) {
+        Info "[演练] 在 $($adapter.Name) 上配置 $newLocal/24 并加 $devIp/32 路由"
+        $script:PostDeviceIp = $devIp
+        $script:PostLocalIp = $newLocal
+        return
+    }
+    if ($script:PostDeviceIp) {
+        Remove-StaticAddress $adapter $script:PostLocalIp
+    }
+    Set-AdapterStatic $adapter $newLocal $LanMask
+    Ensure-SshRoute $adapter $devIp
+    $script:PostDeviceIp = $devIp
+    $script:PostLocalIp = $newLocal
+}
+
+function Wait-NewSystem($adapter, $prompt) {
+    # 等待新系统上线；超时后可换线重试，或输入固件实际的管理地址
+    while ($true) {
+        $rc = Run-Tool @('wait', '--host', $script:PostDeviceIp, '--local', $script:PostLocalIp, '--timeout', '420s')
+        if ($rc -eq 0) { return $true }
+        Warn "4 分钟内没有连上新系统（$($script:PostDeviceIp)）"
+        Info "如果还没换线，请先换线；刷入的固件管理地址如果不是 $($script:PostDeviceIp)，直接输入那个地址"
+        $ans = Read-Choice "$prompt: "
+        if ($ans -eq 'q' -or $ans -eq 'Q') { return $false }
+        if (-not $ans) { continue }
+        $newIp = ConvertTo-IPv4 $ans
+        if ($newIp) {
+            Set-PostStage $adapter $newIp
+            Info "改用管理地址 $($script:PostDeviceIp)（本机地址 $($script:PostLocalIp)）"
+        } else {
+            Warn "无法识别为 IPv4 地址：$ans"
+        }
     }
 }
 
@@ -418,10 +493,14 @@ function Show-Banner {
     Write-Host "  2. 引导路由器进入恢复模式（RAM 系统，不写 eMMC）"
     Write-Host "  3. 通过 SSH 上传你选的固件并核对 sha256"
     Write-Host "  4. 执行 sysupgrade -F -n（不保留旧配置）"
+    Write-Host "  5. 重连新固件并核对指纹（假定管理地址 $TargetIp）"
+    Write-Host "  6. 可选：清空 overlay 并恢复出厂设置（不执行不影响刷机结果）"
     Write-Host ""
     Write-Host "请先确认：" -ForegroundColor Yellow
     Write-Host "  - 路由器的 2.5G LAN1 口用网线直连本机所选网卡"
-    Write-Host "  - 本机没有其他网卡占用 $RecoveryHostIp/$RecoveryPrefix 或 192.168.1.x 网段"
+    $targetNet = ($TargetIp -replace '\.\d+$', '.x')
+    Write-Host "  - 本机没有其他网卡占用 $RecoveryHostIp/$RecoveryPrefix、192.168.1.x 或 $targetNet 网段"
+    Write-Host "  - 刷入的固件如果 LAN 地址不是 $TargetIp，可用 -DeviceIp 指定，或等待时现场输入"
     Write-Host "  - 刷写期间不要断电"
     Write-Host "  - 如果本机有多个已连接网卡，建议先临时禁用其余网卡"
     Write-Host ""
@@ -529,7 +608,7 @@ function Main {
         if (-not $DryRun) { Remove-StaticAddress $adapter $RecoveryHostIp }
     }
     Set-AdapterStatic $bAdapter $LanHostIp $LanMask
-    Ensure-SshRoute $bAdapter
+    Ensure-SshRoute $bAdapter $RecoveryDeviceIp
 
     Info "等待恢复系统 SSH 就绪（约 5–30 秒）…"
     $preRev = ''
@@ -543,12 +622,21 @@ function Main {
         if ($r.Code -ne 0) { Die "读取设备信息失败" }
         $preRev = Get-RevFromText $r.Text
     }
+    # 新固件默认假定与恢复系统同地址；不同时由 Set-PostStage 切换
+    $script:PostDeviceIp = $RecoveryDeviceIp
+    $script:PostLocalIp = $LanHostIp
 
     # ---------------- 上传与刷写
+    $facResult = 'skipped'
     Step "上传固件"
     if ($DryRun) {
         Info "[演练] & `"$Tool`" push --local $LanHostIp --src `"$($fw.FullName)`""
         Info "[演练] & `"$Tool`" sysupgrade --local $LanHostIp"
+        Set-PostStage $bAdapter $TargetIp
+        Info "[演练] & `"$Tool`" wait --host $($script:PostDeviceIp) --local $($script:PostLocalIp) --timeout 420s"
+        Info "[演练] & `"$Tool`" check --host $($script:PostDeviceIp) --local $($script:PostLocalIp) --expect firmware"
+        Info "[演练] 询问是否恢复出厂；执行 & `"$Tool`" factoryreset --host $($script:PostDeviceIp) --local $($script:PostLocalIp)"
+        Info "[演练] 重启后 & `"$Tool`" check --expect firmware --marker /overlay/.sbe-flash-marker"
     } else {
         $rc = Run-Tool @('push', '--local', $LanHostIp, '--src', $fw.FullName)
         if ($rc -ne 0) { Die "上传或校验失败，未做任何写入" }
@@ -570,7 +658,7 @@ function Main {
             Write-Host ""
             Write-Host "════════════ 等待新系统上线 ════════════" -ForegroundColor White
             Write-Host "  2.5G 口可能是 WAN 也可能是 LAN。取决于固件本身，可以先保持原线不动；"
-            Write-Host "  如果等不到 $DeviceIp，再把网线换到 10G 口或 1G LAN 口重试。"
+            Write-Host "  如果等不到 $TargetIp，再把网线换到 10G 口或 1G LAN 口重试。"
             Write-Host "════════════════════════════════════════" -ForegroundColor White
             Write-Host ""
             $null = Confirm-Action "按回车开始等待新系统（需要换线的话，换好后按；等待中也可以随时换线）"
@@ -578,16 +666,12 @@ function Main {
             Info "等待 10G/LAN 口（$($adapter2.Name)）上的新系统…"
         }
 
-        while ($true) {
-            $rc = Run-Tool @('wait', '--local', $LanHostIp, '--timeout', '420s')
-            if ($rc -eq 0) { break }
-            Warn "4 分钟内没有连上新系统"
-            Info "如果还没换线，请换好线后按回车重试；输入 q 结束"
-            $ans = Read-Choice "回车重试 / q 结束: "
-            if ($ans -eq 'q') { Die "已放弃等待（固件可能已经刷写成功，可手动访问 $DeviceIp 检查）" }
+        Set-PostStage $bAdapter $TargetIp
+        if (-not (Wait-NewSystem $bAdapter "回车重试 / 输入新的管理地址 / q 结束")) {
+            Die "已放弃等待（固件可能已经刷写成功，可手动访问 $($script:PostDeviceIp) 检查）"
         }
 
-        $r = Run-ToolCapture @('check', '--local', $LanHostIp, '--expect', 'firmware')
+        $r = Run-ToolCapture @('check', '--host', $script:PostDeviceIp, '--local', $script:PostLocalIp, '--expect', 'firmware')
         if ($r.Code -eq 3) {
             Err "设备能登录，但指纹显示不是从 eMMC 启动的新固件"
             Info "可能进入了原厂系统。请记录以上信息并回报"
@@ -599,7 +683,48 @@ function Main {
             Warn "版本指纹与刷写前的恢复系统完全相同（$postRev），可能没有真正写入新固件"
             Warn "历史上出现过 sysupgrade 静默不生效的情况，请核对版本后再使用"
         }
-        Ok "刷写完成：新固件已从 eMMC 启动"
+        Ok "刷写完成：新固件已从 eMMC 启动（$($script:PostDeviceIp)）"
+
+        # ---------------- 可选：清空 overlay / 恢复出厂
+        Step "可选：清空 overlay 并恢复出厂设置"
+        Info "sysupgrade -n 已经不保留旧配置；这一步额外执行 firstboot -y，"
+        Info "清空设备上的 overlay 分区（含历史镜像遗留在 eMMC 尾部的数据），"
+        Info "让设备从出厂默认配置重新初始化。"
+        Info "不执行这一步也不影响刷机结果。"
+        if (Confirm-Action "现在执行恢复出厂设置？") {
+            $fr = Run-ToolCapture @('factoryreset', '--host', $script:PostDeviceIp, '--local', $script:PostLocalIp)
+            $markerCreated = $false
+            if ($fr.Text -match 'MARKER=created') { $markerCreated = $true }
+            if ($fr.Code -eq 0) {
+                Info "等待设备以出厂默认配置重启（约 30–120 秒）…"
+                if (Wait-NewSystem $bAdapter "回车重试 / 输入新的管理地址 / q 跳过核对") {
+                    $ck = @('check', '--host', $script:PostDeviceIp, '--local', $script:PostLocalIp, '--expect', 'firmware')
+                    if ($markerCreated) { $ck += @('--marker', '/overlay/.sbe-flash-marker') }
+                    $r2 = Run-ToolCapture $ck
+                    if ($r2.Code -ne 0) {
+                        $facResult = 'failed'
+                        Warn "恢复出厂已执行，但重启后的核对没有通过（工具退出码 $($r2.Code)）"
+                        Info "刷机本身已经成功；可以稍后在设备上手动检查"
+                    } elseif ($markerCreated) {
+                        $facResult = 'done'
+                        Ok "恢复出厂完成：overlay 已清空，设备以出厂默认配置运行"
+                    } else {
+                        $facResult = 'done_unverified'
+                        Warn "恢复出厂已执行并重启，但标记文件没能写入，无法自动证明 overlay 已清空"
+                        Info "刷机与恢复出厂本身不受影响"
+                    }
+                } else {
+                    $facResult = 'done_unverified'
+                    Info "跳过恢复出厂后的核对（firstboot 已执行，设备正在重启）"
+                }
+            } else {
+                $facResult = 'failed'
+                Warn "恢复出厂没有成功（工具退出码 $($fr.Code)）；刷机本身已经成功"
+                Info "可以稍后在设备上手动执行：firstboot -y; reboot"
+            }
+        } else {
+            Info "已跳过恢复出厂设置（不影响刷机结果）"
+        }
     }
 
     Step "收尾"
@@ -610,7 +735,13 @@ function Main {
         Write-Host ""
         Ok "全部完成"
         Info "本机网络配置已恢复"
-        Info "设备地址：http://$DeviceIp（root 无密码，未保留旧配置）"
+        Info "设备地址：http://$($script:PostDeviceIp)（root 无密码，未保留旧配置）"
+        switch ($facResult) {
+            'done'            { Info "恢复出厂设置：已执行，overlay 已清空（核对通过）" }
+            'done_unverified' { Info "恢复出厂设置：已执行（overlay 清空未能自动验证）" }
+            'failed'          { Warn "恢复出厂设置：已尝试但未成功；刷机结果不受影响" }
+            default           { Info "恢复出厂设置：未执行（不影响刷机结果）" }
+        }
         Info "如果设备改了 LAN 网段或密码，请按新配置访问"
     } else {
         Ok "演练结束：以上为将要执行的步骤"

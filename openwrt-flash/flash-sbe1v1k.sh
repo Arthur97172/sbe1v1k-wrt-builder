@@ -16,6 +16,7 @@ ASSETS="$SCRIPT_DIR/assets"
 
 RECOVERY_HOST_IP="172.16.252.252"
 RECOVERY_PREFIX=16
+# 恢复系统（RAM）的地址固定，写死在启动器行为里
 DEVICE_IP="192.168.1.1"
 LAN_HOST_IP="192.168.1.2"
 LAN_PREFIX=24
@@ -26,6 +27,9 @@ DRY_RUN=0
 OPT_IFACE=""
 OPT_IFACE2=""
 OPT_FIRMWARE=""
+# 新固件的管理地址；刷入的固件不一定是 192.168.1.1，可由 --device-ip 指定，
+# 等待超时后还可以现场输入别的地址
+TARGET_IP="$DEVICE_IP"
 
 # ---------------------------------------------------------------- 输出与交互
 
@@ -67,6 +71,27 @@ ask_yes() {
     esac
 }
 
+valid_ipv4() {
+    local ip="$1" o
+    [[ "$ip" =~ ^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})$ ]] || return 1
+    for o in "${BASH_REMATCH[@]:1}"; do
+        [ "$o" -le 255 ] || return 1
+    done
+}
+
+host_ip_for() {
+    # 从设备管理地址推导本机在同一 /24 上的地址：取 .2；设备本身是 .2 时取 .3
+    local ip="$1" a b c d
+    IFS=. read -r a b c d <<<"$ip"
+    if [ "$d" -eq 2 ]; then
+        echo "$a.$b.$c.3"
+    elif [ "$d" -eq 3 ]; then
+        echo "$a.$b.$c.2"
+    else
+        echo "$a.$b.$c.2"
+    fi
+}
+
 usage() {
     cat <<EOF
 SBE1V1K 恢复模式刷机脚本（Linux）
@@ -79,6 +104,8 @@ SBE1V1K 恢复模式刷机脚本（Linux）
   --second-iface <网卡> 第二条网卡。用它连路由器的 10G/LAN 口，
                         刷写后自动从这里继续，不需要手工换线
   --firmware <路径>     直接指定 sysupgrade 固件（跳过固件选择）
+  --device-ip <IP>      新固件的管理地址（默认 $DEVICE_IP）。
+                        刷入的固件可能改用别的网段，等待超时后也可以现场输入
   --dry-run             只打印将要执行的步骤，不修改网络、不启动工具
   -h, --help            显示本帮助
 
@@ -88,10 +115,11 @@ SBE1V1K 恢复模式刷机脚本（Linux）
   3. 选择固件（放在 firmware 文件夹里，任意 sysupgrade *.bin 都支持）
   4. 本机临时配置 $RECOVERY_HOST_IP/$RECOVERY_PREFIX，提供 DHCP+TFTP
      路由器：断电 → 按住 Reset → 上电 → 约 12 秒后松手
-  5. 等待恢复系统上线，上传固件并做双端 sha256 校验
+  5. 等待恢复系统上线（恢复阶段固定用 $DEVICE_IP），上传固件并做双端 sha256 校验
   6. 确认后执行 sysupgrade -F -n（不保留配置）
-  7. 等待新固件启动并核对指纹
-  8. 恢复本机网络配置
+  7. 等待新固件启动并核对指纹（新固件的管理地址见 --device-ip）
+  8. 可选：清空 overlay 并恢复出厂设置（不执行不影响刷机结果）
+  9. 恢复本机网络配置
 
 退出后如需保留本机地址（排查用）: KEEP_NET=1 sudo $0
 EOF
@@ -99,23 +127,32 @@ EOF
 
 # ---------------------------------------------------------------- 参数
 
+# 原样保留参数：下面的循环会把 "$@" 消费掉，提权重执行时必须用它
+ORIG_ARGS=("$@")
+
 while [ $# -gt 0 ]; do
     case "$1" in
         --iface)        OPT_IFACE="${2:-}"; shift 2 || die "--iface 缺少参数" ;;
         --second-iface) OPT_IFACE2="${2:-}"; shift 2 || die "--second-iface 缺少参数" ;;
         --firmware)     OPT_FIRMWARE="${2:-}"; shift 2 || die "--firmware 缺少参数" ;;
+        --device-ip)
+            TARGET_IP="${2:-}"
+            [ -n "$TARGET_IP" ] || die "--device-ip 缺少参数"
+            shift 2 || die "--device-ip 缺少参数" ;;
         --dry-run)      DRY_RUN=1; shift ;;
         -h|--help)      usage; exit 0 ;;
         *)              usage >&2; die "未知参数：$1" ;;
     esac
 done
 
+valid_ipv4 "$TARGET_IP" || die "--device-ip 不是合法的 IPv4 地址：$TARGET_IP"
+
 # ---------------------------------------------------------------- 权限
 
 if [ "$(id -u)" -ne 0 ] && [ "$DRY_RUN" -eq 0 ]; then
     if command -v sudo >/dev/null 2>&1; then
         info "需要管理员权限来配置网络、监听 67/69 端口，正在提权…"
-        exec sudo -- "$0" "$@"
+        exec sudo -- "$0" "${ORIG_ARGS[@]}"
     fi
     die "请用 root 运行（或用 sudo）"
 fi
@@ -386,6 +423,55 @@ net_remove_routes() {
     ADDED_ROUTES=()
 }
 
+# 刷写后阶段的本机地址与 /32 路由。新固件的管理地址可能与恢复系统不同
+# （默认 $DEVICE_IP，可用 --device-ip 指定，等待超时后也能现场改），
+# 这里负责按当前目标地址切换本机配置；重复调用同一地址时什么都不做。
+post_dev_ip=""
+post_local_ip=""
+post_stage_addr() {
+    local ifc="$1" dev_ip="$2" new_local
+    new_local=$(host_ip_for "$dev_ip")
+    if [ "$dev_ip" = "$post_dev_ip" ] && [ "$new_local" = "$post_local_ip" ]; then
+        return 0
+    fi
+    if [ "$DRY_RUN" -eq 1 ]; then
+        info "[演练] 在 $ifc 上配置 $new_local/$LAN_PREFIX 并加 $dev_ip/32 路由"
+        post_dev_ip="$dev_ip"; post_local_ip="$new_local"
+        return 0
+    fi
+    if [ -n "$post_dev_ip" ]; then
+        ip route del "$post_dev_ip/32" dev "$ifc" 2>/dev/null || true
+        ip addr del "$post_local_ip/$LAN_PREFIX" dev "$ifc" 2>/dev/null || true
+    fi
+    net_setup_addr "$ifc" "$new_local" "$LAN_PREFIX"
+    net_add_route "$dev_ip" "$ifc" "$new_local"
+    post_dev_ip="$dev_ip"; post_local_ip="$new_local"
+}
+
+# 等待新系统上线；超时后可换线重试，或输入固件实际的管理地址。
+# 返回 0 表示 SSH 已就绪；目标地址通过 post_dev_ip/post_local_ip 更新。
+wait_new_system() {
+    local ifc="$1" prompt="$2" ans
+    while ! "$TOOL" wait --host "$post_dev_ip" --local "$post_local_ip" --timeout 420s; do
+        warn "4 分钟内没有连上新系统（${post_dev_ip}）"
+        info "如果还没换线，请先换线；刷入的固件管理地址如果不是 ${post_dev_ip}，直接输入那个地址"
+        tty_read ans "$prompt: " || ans="q"
+        case "$ans" in
+            q|Q) return 1 ;;
+            "") : ;;
+            *)
+                if valid_ipv4 "$ans"; then
+                    post_stage_addr "$ifc" "$ans"
+                    info "改用管理地址 ${post_dev_ip}（本机地址 ${post_local_ip}）"
+                else
+                    warn "无法识别为 IPv4 地址：$ans"
+                fi
+                ;;
+        esac
+    done
+    return 0
+}
+
 nm_has() {
     command -v nmcli >/dev/null 2>&1 || return 1
     systemctl is-active -q NetworkManager 2>/dev/null
@@ -448,10 +534,13 @@ ${C_BLD}========================================================${C_RST}
   2. 引导路由器进入恢复模式（RAM 系统，不写 eMMC）
   3. 通过 SSH 上传你选的固件并核对 sha256
   4. 执行 sysupgrade -F -n（${C_YEL}不保留旧配置${C_RST}）
+  5. 重连新固件并核对指纹（假定管理地址 $TARGET_IP）
+  6. 可选：清空 overlay 并恢复出厂设置（不执行不影响刷机结果）
 
 ${C_YEL}请先确认：${C_RST}
   - 路由器的 2.5G LAN1 口用网线直连本机所选网卡
-  - 本机没有其他网卡占用 $RECOVERY_HOST_IP/$RECOVERY_PREFIX 或 192.168.1.x 网段
+  - 本机没有其他网卡占用 $RECOVERY_HOST_IP/$RECOVERY_PREFIX、192.168.1.x 或 ${TARGET_IP%.*}.x 网段
+  - 刷入的固件如果 LAN 地址不是 $TARGET_IP，可用 --device-ip 指定，或等待时现场输入
   - 刷写期间不要断电
 
 EOF
@@ -587,13 +676,22 @@ main() {
         }
         printf '%s\n' "$check_out"
         pre_rev=$(printf '%s\n' "$check_out" | sed -n 's/^  REV=//p' | head -n1)
+        # 新固件默认假定与恢复系统同地址；不同时由 post_stage_addr 切换
+        post_dev_ip="$DEVICE_IP"
+        post_local_ip="$local_ip"
     fi
 
     # ---------------- 上传与刷写
+    local fac_result="skipped"
     step "上传固件"
     if [ "$DRY_RUN" -eq 1 ]; then
         info "[演练] $TOOL push --local $local_ip --src $FW"
         info "[演练] $TOOL sysupgrade --local $local_ip"
+        post_stage_addr "$B_IFACE" "$TARGET_IP"
+        info "[演练] $TOOL wait --host $post_dev_ip --local $post_local_ip --timeout 420s"
+        info "[演练] $TOOL check --host $post_dev_ip --local $post_local_ip --expect firmware"
+        info "[演练] 询问是否恢复出厂；执行 $TOOL factoryreset --host $post_dev_ip --local $post_local_ip"
+        info "[演练] 重启后 $TOOL check --expect firmware --marker /overlay/.sbe-flash-marker"
     else
         "$TOOL" push --local "$local_ip" --src "$FW" || die "上传或校验失败，未做任何写入"
 
@@ -614,20 +712,17 @@ main() {
         else
             printf '\n%s════════════ 等待新系统上线 ════════════%s\n' "$C_BLD" "$C_RST"
             printf '  2.5G 口可能是 WAN 也可能是 LAN。取决于固件本身，可以先保持原线不动；\n'
-            printf '  如果等不到 %s，再把网线换到 10G 口或 1G LAN 口重试。\n' "$DEVICE_IP"
+            printf '  如果等不到 %s，再把网线换到 10G 口或 1G LAN 口重试。\n' "$TARGET_IP"
             printf '%s════════════════════════════════════════%s\n\n' "$C_BLD" "$C_RST"
             tty_read _ignored "按回车开始等待新系统（需要换线的话，换好后按；等待中也可以随时换线）: " || true
         fi
 
-        local ans=""
-        while ! "$TOOL" wait --local "$local_ip" --timeout 420s; do
-            warn "4 分钟内没有连上新系统"
-            info "如果还没换线，请换好线后按回车重试；输入 q 结束（设备已经刷写了，稍后可以自己访问 $DEVICE_IP）"
-            tty_read ans "回车重试 / q 结束: " || ans="q"
-            [ "$ans" = "q" ] && die "已放弃等待（固件可能已经刷写成功，可手动访问 $DEVICE_IP 检查）"
-        done
+        post_stage_addr "$B_IFACE" "$TARGET_IP"
+        if ! wait_new_system "$B_IFACE" "回车重试 / 输入新的管理地址 / q 结束"; then
+            die "已放弃等待（固件可能已经刷写成功，可手动访问 ${post_dev_ip} 检查）"
+        fi
 
-        check_out=$("$TOOL" check --local "$local_ip" --expect firmware) || {
+        check_out=$("$TOOL" check --host "$post_dev_ip" --local "$post_local_ip" --expect firmware) || {
             rc=$?
             printf '%s\n' "$check_out"
             if [ "$rc" -eq 3 ]; then
@@ -643,7 +738,50 @@ main() {
             warn "版本指纹与刷写前的恢复系统完全相同（$post_rev），可能没有真正写入新固件"
             warn "历史上出现过 sysupgrade 静默不生效的情况，请核对版本后再使用"
         fi
-        ok "刷写完成：新固件已从 eMMC 启动"
+        ok "刷写完成：新固件已从 eMMC 启动（${post_dev_ip}）"
+
+        # ---------------- 可选：清空 overlay / 恢复出厂
+        step "可选：清空 overlay 并恢复出厂设置"
+        info "sysupgrade -n 已经不保留旧配置；这一步额外执行 firstboot -y，"
+        info "清空设备上的 overlay 分区（含历史镜像遗留在 eMMC 尾部的数据），"
+        info "让设备从出厂默认配置重新初始化。"
+        info "${C_BLD}不执行这一步也不影响刷机结果。${C_RST}"
+        if ask_yes "现在执行恢复出厂设置？"; then
+            local fr_rc=0 fr_out="" marker_created=0
+            fr_out=$("$TOOL" factoryreset --host "$post_dev_ip" --local "$post_local_ip"); fr_rc=$?
+            [ -n "$fr_out" ] && printf '%s\n' "$fr_out"
+            case "$fr_out" in *"MARKER=created"*) marker_created=1 ;; esac
+            if [ "$fr_rc" -eq 0 ]; then
+                info "等待设备以出厂默认配置重启（约 30–120 秒）…"
+                if wait_new_system "$B_IFACE" "回车重试 / 输入新的管理地址 / q 跳过核对"; then
+                    local -a ck=(--host "$post_dev_ip" --local "$post_local_ip" --expect firmware)
+                    [ "$marker_created" -eq 1 ] && ck+=(--marker /overlay/.sbe-flash-marker)
+                    check_out=$("$TOOL" check "${ck[@]}"); fr_rc=$?
+                    printf '%s\n' "$check_out"
+                    if [ "$fr_rc" -ne 0 ]; then
+                        fac_result="failed"
+                        warn "恢复出厂已执行，但重启后的核对没有通过（工具退出码 $fr_rc）"
+                        info "刷机本身已经成功；可以稍后在设备上手动检查"
+                    elif [ "$marker_created" -eq 1 ]; then
+                        fac_result="done"
+                        ok "恢复出厂完成：overlay 已清空，设备以出厂默认配置运行"
+                    else
+                        fac_result="done_unverified"
+                        warn "恢复出厂已执行并重启，但标记文件没能写入，无法自动证明 overlay 已清空"
+                        info "刷机与恢复出厂本身不受影响"
+                    fi
+                else
+                    fac_result="done_unverified"
+                    info "跳过恢复出厂后的核对（firstboot 已执行，设备正在重启）"
+                fi
+            else
+                fac_result="failed"
+                warn "恢复出厂没有成功（工具退出码 $fr_rc）；刷机本身已经成功"
+                info "可以稍后在设备上手动执行：firstboot -y; reboot"
+            fi
+        else
+            info "已跳过恢复出厂设置（不影响刷机结果）"
+        fi
     fi
 
     # ---------------- 收尾
@@ -655,7 +793,13 @@ main() {
         printf '\n'
         ok "全部完成"
         info "本机网络配置已恢复"
-        info "设备地址：${C_BLD}http://$DEVICE_IP${C_RST}（root 无密码，未保留旧配置）"
+        info "设备地址：${C_BLD}http://$post_dev_ip${C_RST}（root 无密码，未保留旧配置）"
+        case "$fac_result" in
+            done)            info "恢复出厂设置：已执行，overlay 已清空（核对通过）" ;;
+            done_unverified) info "恢复出厂设置：已执行（overlay 清空未能自动验证）" ;;
+            failed)          warn "恢复出厂设置：已尝试但未成功；刷机结果不受影响" ;;
+            *)               info "恢复出厂设置：未执行（不影响刷机结果）" ;;
+        esac
         info "如果设备改了 LAN 网段或密码，请按新配置访问"
     else
         ok "演练结束：以上为将要执行的步骤"
