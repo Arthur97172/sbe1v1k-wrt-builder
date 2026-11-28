@@ -711,8 +711,9 @@ main() {
             info "等待 10G/LAN 口（$IFACE2）上的新系统…"
         else
             printf '\n%s════════════ 等待新系统上线 ════════════%s\n' "$C_BLD" "$C_RST"
-            printf '  2.5G 口可能是 WAN 也可能是 LAN。取决于固件本身，可以先保持原线不动；\n'
-            printf '  如果等不到 %s，再把网线换到 10G 口或 1G LAN 口重试。\n' "$TARGET_IP"
+            printf '  2.5G 口可能是 WAN 也可能是 LAN，取决于固件本身，可以先保持原线不动。\n'
+            printf '  脚本先按管理地址 %s 连接（默认判断，可用 --device-ip 事先指定）。\n' "$TARGET_IP"
+            printf '  等不到时把网线换到 10G 口或 1G LAN 口重试；仍等不到，就在提示处输入固件实际的管理地址。\n'
             printf '%s════════════════════════════════════════%s\n\n' "$C_BLD" "$C_RST"
             tty_read _ignored "按回车开始等待新系统（需要换线的话，换好后按；等待中也可以随时换线）: " || true
         fi

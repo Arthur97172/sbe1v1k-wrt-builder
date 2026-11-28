@@ -657,8 +657,9 @@ function Main {
         if (-not $adapter2) {
             Write-Host ""
             Write-Host "════════════ 等待新系统上线 ════════════" -ForegroundColor White
-            Write-Host "  2.5G 口可能是 WAN 也可能是 LAN。取决于固件本身，可以先保持原线不动；"
-            Write-Host "  如果等不到 $TargetIp，再把网线换到 10G 口或 1G LAN 口重试。"
+            Write-Host "  2.5G 口可能是 WAN 也可能是 LAN，取决于固件本身，可以先保持原线不动。"
+            Write-Host "  脚本先按管理地址 $TargetIp 连接（默认判断，可用 -DeviceIp 事先指定）。"
+            Write-Host "  等不到时把网线换到 10G 口或 1G LAN 口重试；仍等不到，就在提示处输入固件实际的管理地址。"
             Write-Host "════════════════════════════════════════" -ForegroundColor White
             Write-Host ""
             $null = Confirm-Action "按回车开始等待新系统（需要换线的话，换好后按；等待中也可以随时换线）"
