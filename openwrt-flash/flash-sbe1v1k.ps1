@@ -441,7 +441,7 @@ function Wait-NewSystem($adapter, $prompt) {
         if ($rc -eq 0) { return $true }
         Warn "4 分钟内没有连上新系统（$($script:PostDeviceIp)）"
         Info "如果还没换线，请先换线；刷入的固件管理地址如果不是 $($script:PostDeviceIp)，直接输入那个地址"
-        $ans = Read-Choice "$prompt: "
+        $ans = Read-Choice "${prompt}: "
         if ($ans -eq 'q' -or $ans -eq 'Q') { return $false }
         if (-not $ans) { continue }
         $newIp = ConvertTo-IPv4 $ans

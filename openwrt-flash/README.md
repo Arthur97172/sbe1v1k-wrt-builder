@@ -30,6 +30,11 @@
 > 步骤（工具新子命令 `factoryreset`：写标记文件 → `firstboot -y` → 重启，随后
 > 用标记消失证明 overlay 真被清空），不执行或执行失败都不影响刷机结果。
 > 工具版本同步为 1.1.0。
+> v1.1.1 修复 Windows 入口在 PowerShell 解析阶段直接报错（`Variable reference
+> is not valid. ':' was not followed by a valid variable name character`）：
+> `"$prompt: "` 里的 `$prompt:` 被当成驱动器限定变量，改为 `"${prompt}: "`。
+> 该解析错误会让 v1.1.0 的 Windows 脚本**整体无法运行**（Linux 不受影响），
+> 请使用 v1.1.1 及以上的包；工具版本同步为 1.1.1。
 
 ---
 

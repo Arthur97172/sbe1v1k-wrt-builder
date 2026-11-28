@@ -130,9 +130,10 @@ jobs:
             echo "r38189-706052b20f（内核 6.18.60，GPL-2.0），官方 snapshots 不保留旧构建，"
             echo "故随包保存；详见包内 \`assets/README.md\`。"
             echo
-            echo "**状态**：Linux 与 Windows 两个平台均已于 2026-11-27 在 SBE1V1K"
-            echo "真机验收 PASS（Linux 全链路：送入恢复系统 → 上传校验 →"
-            echo "\`sysupgrade -F -n\` → 新固件从 eMMC 启动）。"
+            echo "**状态**：1.0.x 系列 Linux 与 Windows 两个平台均已于 2026-11-27"
+            echo "在 SBE1V1K 真机验收 PASS（Linux 全链路：送入恢复系统 → 上传校验 →"
+            echo "\`sysupgrade -F -n\` → 新固件从 eMMC 启动）。1.1.x 新增的"
+            echo "\`--device-ip\`/\`-DeviceIp\` 与可选恢复出厂（factoryreset）尚未真机验证。"
           } > release-notes.md
 
       - name: 上传构建产物（手动触发时始终执行）
