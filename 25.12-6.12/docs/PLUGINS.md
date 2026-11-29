@@ -40,9 +40,9 @@
 | # | 插件 | 包名 | 仓库（owner/repo） | 版本实测 | 中文包 | 授权 |
 |---|---|---|---|---|---|---|
 | 1 | FCC 加速 | luci-app-fcc | Arthur97172/luci-app-fcc | 1.2.4-r1 | luci-i18n-fcc-zh-cn | GPL-3.0 |
-| 2 | LED 风扇控制 | luci-app-ledfancontrol | Arthur97172/luci-app-ledfancontrol | 1.1.3-r1 | luci-i18n-ledfancontrol-zh-cn | GPL-3.0-only |
+| 2 | LED 风扇控制 | luci-app-ledfancontrol | Arthur97172/luci-app-ledfancontrol | 1.2.0-r1 | luci-i18n-ledfancontrol-zh-cn | GPL-3.0-only |
 | 3 | NS-SECM | luci-app-nssecm | Arthur97172/luci-app-nssecm | 1.0.1-r1 | luci-i18n-nssecm-zh-cn | GPL-3.0-only |
-| 4 | 在线升级 | luci-app-online-upgrade | Arthur97172/luci-app-online-upgrade | 1.1.3-r4 | luci-i18n-online-upgrade-zh-cn | GPL-2.0-only |
+| 4 | 在线升级 | luci-app-online-upgrade | Arthur97172/luci-app-online-upgrade | 1.1.6-r1 | luci-i18n-online-upgrade-zh-cn | GPL-2.0-only |
 | 5 | 订阅存储 | luci-app-substore | Arthur97172/luci-app-substore | 2.9.0-r1 | luci-i18n-substore-zh-cn | 未声明 |
 | 6 | 任务计划 | luci-app-tasks | Arthur97172/luci-app-tasks | 1.1.8-r1 | luci-i18n-tasks-zh-cn | GPL-3.0-only |
 | 7 | SmartNetPilot | luci-app-smartnetpilot | Arthur97172/luci-app-smartnetpilot | 1.2.7-r1 | luci-i18n-smartnetpilot-zh-cn | GPL-3.0-only |

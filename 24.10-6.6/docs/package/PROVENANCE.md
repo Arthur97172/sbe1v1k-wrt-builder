@@ -371,8 +371,8 @@ release tag（`v1.5.5` / `2.8.4-r1`，其余 pin 不动）。2026-11-19 用户�
 |---|---|---|---|---|---|---|
 | `luci-app-substore` | `luci-app-substore` | `8ab8ba773ae28812a1c315a3d4d40ec10de1eb09` | 2026-11-28T14:02:10Z | `docs: 修正中文 README 的菜单路径为「服务 → 订阅管理」`（tag `2.9.0-r1`） | GPL-3.0-or-later（`LICENSE`；Makefile 未设 `PKG_LICENSE`） | 0.9 MB |
 | `luci-app-fcc` | `luci-app-fcc` | `bbedf062ecd5f4795674fd9ba8c1e9a7ac555b55` | 2026-11-08T13:03:42Z | `Let Ctrl+V paste into the Web Console and its browser window`（tag `1.2.4-r1`） | GPL-3.0（`LICENSE`） | 2.6 MB |
-| `luci-app-online-upgrade` | `luci-app-online-upgrade` | `82e42330e63ca63cff238e9d82b160aa253c7990` | 2026-10-24T04:11:06Z | `docs: 调整构建章节位置并合并从源码编译说明` | GPL-2.0-only（`LICENSE`；上游原作为 gooyjq） | 3.1 MB |
-| `luci-app-ledfancontrol` | `luci-app-ledfancontrol` | `1f032f39bb41e81f53389eb493711eecd3429834` | 2026-11-18T23:05:05Z | `daemon: 自动档改由用户态曲线驱动，内核 cooling map 只作兜底`（tag `1.1.3-r1`） | GPL-3.0-only（`LICENSE`） | 230 KB |
+| `luci-app-online-upgrade` | `luci-app-online-upgrade` | `e5ed692b61710edcdf034e2f3aea7af275ab6b39` | 2026-11-29T05:43:14Z | `docs: 修正 apk 的 PKG_UPGRADE 说明`（tag `1.1.6-r1`） | GPL-2.0-only（`LICENSE`；上游原作为 gooyjq） | 504 KB |
+| `luci-app-ledfancontrol` | `luci-app-ledfancontrol` | `9dd7650369639b5fa37747765e3de18916265525` | 2026-11-29T03:49:00Z | `卸载恢复通用化：快照每颗灯的全部可写属性`（tag `1.2.0-r1`） | GPL-3.0-only（`LICENSE`） | 400 KB |
 | `luci-app-nssecm` | `luci-app-nssecm` | `acc222cf1db502e19091ac73339701ad068b490f` | 2026-11-13T03:48:43Z | `nssecm: add bottom padding for Argon section card, bump to 1.0.1-r1`（tag `1.0.1-r1`） | GPL-3.0-only（`LICENSE`） | 100 KB |
 | `luci-app-tasks` | `luci-app-tasks` | `4030f7c7cd282a7ae959f9e0c43e20347c5d2e2c` | 2026-11-23T23:50:59Z | `Discard added sections when the form does not validate`（tag `1.1.8-r1`，`PKG_VERSION 1.1.8`） | GPL-3.0-only（`LICENSE`；`PKG_LICENSE` 同） | 448 KB |
 | `luci-app-smartnetpilot` | `luci-app-smartnetpilot` | `14b42cc05d81a72e15dba461880b0a851175a219` | 2026-11-22T00:26:49Z | `fix: keep the theme's chevron on select fields`（tag `1.2.7-r1`） | GPL-3.0-only（`LICENSE`） | 860 KB |
@@ -408,7 +408,18 @@ pin 由 `73b49b4f130e3b82105ad2eaaf5d55d1a96a2411`（1.1.3-r1）依次移到
 （1.1.3-r3，2026-10-22T15:03:57Z），再移到
 `d41b81a30d98e08de210aca424cdb4bf1c7eaf1f`（1.1.3-r4，2026-10-22T23:16:41Z）。
 
-**第三次更新（当前 pin，1.1.3-r4）**
+**第四次更新（当前 pin，1.1.6-r1）**
+
+| 项 | 内容 |
+|---|---|
+| 远端 | `https://github.com/Arthur97172/luci-app-online-upgrade`（tag 直达：`1.1.4-r1` → `1.1.5-r1` → `1.1.5-r2` → `1.1.6-r1`（`e5ed692b`，2026-11-29T05:43:14Z）） |
+| 变更范围 | 3 个文件、+109/−14：`Makefile` `PKG_VERSION` 1.1.3→1.1.6、`PKG_RELEASE` 4→1；新增 `/etc/config/online-upgrade` 的 `conffiles` 声明与 `postrm` 卸载清理；`root/etc/uci-defaults/99-online-upgrade` 由每次安装无条件 `uci set` 改为只补缺失选项；`online-upgrade.js` 为 Argon 主题给代理复选框的偏移补 `position:static` |
+| 功能变化 | ① 升级保留用户配置：opkg 路径靠 conffiles「先备份后换回」（apk 用内置 `+etc` 保护，该声明在 apk 上只影响 sysupgrade 备份清单）；② uci-defaults 幂等补全，不再在 postinst 覆盖用户值，升级时新版本新增的选项仍会自动补上；③ 卸载时删除配置与 opkg/apk 旁路文件、清 LuCI 索引/模块缓存，并经 `ubus call session list` 延迟两秒销毁残留登录会话 |
+| 审计结论 | 安全态势不变、配置持久性改善：`postrm` 只在真实卸载运行（`IPKG_INSTROOT`/`PKG_UPGRADE` 守卫），命令均为静态字符串、无用户可控输入；无新增依赖、无 ELF、无构建期下载。uci-defaults 幂等化消除了「升级后用户配置被默认值覆盖」的旧缺陷。运行期仍 **NOT TESTED** |
+| 复核命令 | `git diff --stat 82e42330 e5ed692b`；`git log -1 --format='%H %cI %s'`；`git status --porcelain` 为空 |
+| 构建影响 | 编译探针（25.12-6.12 / 25.12-6.18 本地装配树）`package/luci-app-online-upgrade/compile` 均退出 0，产出 `luci-app-online-upgrade-1.1.6-r1.apk` 与 `luci-i18n-online-upgrade-zh-cn` 翻译包；24.10 装配树 opkg 探针退出 0，产出 `luci-app-online-upgrade_1.1.6-r1_all.ipk` 与 `luci-i18n-online-upgrade-zh-cn_26.333.20594~e5ed692_all.ipk`。同树增量 world 重建 24.10 镜像后 `verify-image.sh` PASS（`RC=0`），最终根文件系统 opkg 状态为 `1.1.6-r1` |
+
+**第三次更新（历史，1.1.3-r4）**
 
 | 项 | 内容 |
 |---|---|
@@ -584,10 +595,10 @@ commit”。标记行本身不要删改，否则脚本会报错退出。
 | `apps/luci-app-corestatus` | `5c62f19094504e682974ff69ca1d12fea2bf5deb` | v1.0.4（tag；PKG_VERSION 1.0.4；PKG_RELEASE 1） |
 | `apps/luci-app-fcc` | `bbedf062ecd5f4795674fd9ba8c1e9a7ac555b55` | 1.2.4-r1（tag；PKG_VERSION 1.2.4） |
 | `apps/luci-app-fileassistant` | `f06c60e464e71583b3b0e221703e147c647bee30` | 2.1.0-r1（tag；PKG_VERSION 2.1.0；GPL-3.0-only；ucode+ucode-mod-fs；2026-11-28 加入） |
-| `apps/luci-app-ledfancontrol` | `1f032f39bb41e81f53389eb493711eecd3429834` | 1.1.3-r1（tag；PKG_VERSION 1.1.3；2026-11-19 刷新） |
+| `apps/luci-app-ledfancontrol` | `9dd7650369639b5fa37747765e3de18916265525` | 1.2.0-r1（tag；PKG_VERSION 1.2.0；2026-11-29 刷新） |
 | `apps/luci-app-meshassistant` | `ac09b0d90e3533cb08777d9ee8f05fafa4c90aec` | 2.9.1-r1（tag；board.json 走 luci-rpc getBoardJSON；2026-11-28 起 eth0 外部口回程；依赖 routing feed 的 batctl/kmod-batman-adv） |
 | `apps/luci-app-nssecm` | `acc222cf1db502e19091ac73339701ad068b490f` | 1.0.1-r1（tag） |
-| `apps/luci-app-online-upgrade` | `82e42330e63ca63cff238e9d82b160aa253c7990` | 1.1.3-r4（tag） |
+| `apps/luci-app-online-upgrade` | `e5ed692b61710edcdf034e2f3aea7af275ab6b39` | 1.1.6-r1（tag；PKG_VERSION 1.1.6；2026-11-29 刷新） |
 | `apps/luci-app-oxidns` | `d98211bc4dbd6cacabda714461dc0dc96424db3e` | v1.5.8（tag；PKG_VERSION 1.5.8；内联提示框收在分区内；2026-11-28 刷新） |
 | `apps/luci-app-smartnetpilot` | `14b42cc05d81a72e15dba461880b0a851175a219` | 1.2.7-r1（tag；2026-11-22 刷新） |
 | `apps/luci-app-substore` | `8ab8ba773ae28812a1c315a3d4d40ec10de1eb09` | 2.9.0-r1（tag；2026-11-28 刷新） |

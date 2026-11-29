@@ -133,7 +133,7 @@ jobs:
             echo "**状态**：1.0.x 系列 Linux 与 Windows 两个平台均已于 2026-11-27"
             echo "在 SBE1V1K 真机验收 PASS（Linux 全链路：送入恢复系统 → 上传校验 →"
             echo "\`sysupgrade -F -n\` → 新固件从 eMMC 启动）。1.1.x 新增的"
-            echo "\`--device-ip\`/\`-DeviceIp\` 与可选恢复出厂（factoryreset）尚未真机验证。"
+            echo "\`--device-ip\`/\`-DeviceIp\` 与可选恢复出厂（factoryreset）同样已于真机验证 PASS。"
           } > release-notes.md
 
       - name: 上传构建产物（手动触发时始终执行）
