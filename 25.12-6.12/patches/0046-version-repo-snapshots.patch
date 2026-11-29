@@ -1,0 +1,35 @@
+From: SBE1V1K build <noreply@example.invalid>
+Subject: [PATCH] version: VERSION_REPO 默认指向 snapshots 下载源
+
+25.12-6.12 分支树 include/version.mk 的 VERSION_REPO 兜底值是
+https://downloads.openwrt.org/releases/25.12-SNAPSHOT，但该路径下没有本目标的
+feed：releases/25.12-SNAPSHOT/targets/qualcommbe/ipq95xx/ 整目录 404，生成的
+/etc/apk/repositories.d/distfeeds.list 七行里前两行（目标 feed 与 base）在
+该前缀下不可用。main（6.18 树）同一行的兜底值早已是
+https://downloads.openwrt.org/snapshots，本补丁把分支树对齐到同一写法。
+
+实测（2026-11-29，HEAD 探测）：
+  snapshots/targets/qualcommbe/ipq95xx/packages/packages.adb            200
+  snapshots/packages/aarch64_cortex-a53/{base,luci,packages,routing,telephony,video}/packages.adb  200
+
+注意目标 feed 仍是 targets/%S/packages/packages.adb（feeds.mk 模板），与站点
+实际布局一致——snapshots/targets/.../ipq95xx/packages.adb（无 packages/ 段）
+实测 404，不要改成根级。
+
+影响面：仅 /etc/apk/repositories.d/distfeeds.list（apk 安装源）。本树未开启
+CONFIG_VERSIONOPT、种子也不写 CONFIG_VERSION_*，因此实际生效的就是这一行
+兜底值；/etc/openwrt_release、banner、verify-image.sh 的版本断言均不经过
+VERSION_REPO。
+
+---
+--- a/include/version.mk
++++ b/include/version.mk
+@@ -33,7 +33,7 @@
+ VERSION_CODE:=$(if $(VERSION_CODE),$(VERSION_CODE),$(REVISION))
+
+ VERSION_REPO:=$(call qstrip,$(CONFIG_VERSION_REPO))
+-VERSION_REPO:=$(if $(VERSION_REPO),$(VERSION_REPO),https://downloads.openwrt.org/releases/25.12-SNAPSHOT)
++VERSION_REPO:=$(if $(VERSION_REPO),$(VERSION_REPO),https://downloads.openwrt.org/snapshots)
+
+ VERSION_DIST:=$(call qstrip,$(CONFIG_VERSION_DIST))
+ VERSION_DIST:=$(if $(VERSION_DIST),$(VERSION_DIST),OpenWrt)
