@@ -182,7 +182,9 @@ CONFIG_PACKAGE_ca-certificates=y
 CONFIG_PACKAGE_block-mount=y
 # overlay 文件系统（2026-11-28 方案 A）：overlay 在 GPT 的 p29（rootfs_data，
 # 512 MiB），fstools 在 preinit 用 mkfs.f2fs 格式化（超过 F2FS_MINSIZE 就选
-# f2fs），挂载需要 f2fs.ko。fstools 不依赖 f2fs-tools，不显式选包就不会进镜像。
+# f2fs）。qualcommbe/ipq95xx 的 config-default 已 CONFIG_F2FS_FS=y，驱动内建，
+# kmod-fs-f2fs 在本目标上是空包（留行是为配置退化时兜底）；fstools 不依赖
+# f2fs-tools，格式化工具不显式选包就不会进镜像。
 CONFIG_PACKAGE_kmod-fs-f2fs=y
 CONFIG_PACKAGE_kmod-crypto-crc32=y
 CONFIG_PACKAGE_mkf2fs=y

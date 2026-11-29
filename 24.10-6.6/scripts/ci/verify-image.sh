@@ -581,16 +581,23 @@ wmod=$(find "$ROOTFS/lib/modules" -name 'wireguard.ko*' -print -quit 2>/dev/null
 
 # ---- Plan A：overlay 在 rootfs_data 分区（f2fs）-----------------------------
 # 首启时 fstools 在 preinit 用 mkfs.f2fs 格式化 p29，缺工具会静默退回 tmpfs
-# overlay（配置重启即丢）；缺内核模块则挂不上，同样退回 tmpfs。
+# overlay（配置重启即丢）；缺驱动则挂不上，同样退回 tmpfs。本树 generic
+# config-6.6 是 "# CONFIG_F2FS_FS is not set"，驱动应来自 kmod-fs-f2fs；
+# 若哪天 target feed 把 CONFIG_F2FS_FS 改成 =y，modules.builtin 里有裸名
+# f2fs.ko（kernel 包安装时去掉路径），两种形态都算通过。
 for f in usr/sbin/mkfs.f2fs usr/sbin/fsck.f2fs; do
 	[ -e "$ROOTFS/$f" ] \
 		&& ok "存在 /$f" \
 		|| bad "缺少 /$f（rootfs_data 无法格式化/检查，overlay 会退回 tmpfs）"
 done
 fmod=$(find "$ROOTFS/lib/modules" -name 'f2fs.ko*' -print -quit 2>/dev/null || true)
-[ -n "$fmod" ] \
-	&& ok "存在 f2fs 内核模块（${fmod#"$ROOTFS"/}）" \
-	|| bad "缺少 f2fs 内核模块（kmod-fs-f2fs 未编出，p29 挂不上）"
+if [ -n "$fmod" ]; then
+	ok "存在 f2fs 内核模块（${fmod#"$ROOTFS"/}）"
+elif grep -qx 'f2fs.ko' "$ROOTFS"/lib/modules/*/modules.builtin 2>/dev/null; then
+	ok "f2fs 驱动内建于内核（CONFIG_F2FS_FS=y，无独立模块）"
+else
+	bad "镜像既无 f2fs 模块也没有内建 f2fs（kmod-fs-f2fs 未编出，p29 挂不上）"
+fi
 MMC_SRC="$BR/target/linux/feeds/ipq95xx/base-files/lib/upgrade/mmc.sh"
 MMC_IMG="$ROOTFS/lib/upgrade/mmc.sh"
 if [ ! -f "$MMC_IMG" ]; then

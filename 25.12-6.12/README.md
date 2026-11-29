@@ -562,7 +562,8 @@ B 刷入后 eth1 绑定 `driver [Qualcomm QCA8081]`，USB 2.5G 卡直连 eth1 �
 3. **overlay 在 `rootfs_data` 分区**（2026-11-28 方案 A）：GPT 里 p29 的
    `PARTNAME=rootfs_data`（512 MiB）由 fstools 的 partname 驱动选中；
    `block_volume_format()` 看到分区超过 `F2FS_MINSIZE`（150 MiB）就用
-   `mkfs.f2fs -q -f -l rootfs_data` 格式化（内核模块 `f2fs.ko`）。板级 DTS 的
+   `mkfs.f2fs -q -f -l rootfs_data` 格式化（驱动 f2fs 由 ipq95xx 的
+   `config-default` 内建，无独立模块）。板级 DTS 的
    `chosen` 保持上游原样，**不带** `fstools_ignore_partname`——带了它会退回
    rootdisk 驱动，把 overlay 建到 `rootfs` 分区尾部的 loop ext4 里。
    与 24.10-6.6 及 6.18 上游（`CI_DATAPART="rootfs_data"`）同一设计。
@@ -573,7 +574,8 @@ CI 断言：`prepare-tree.sh` 在编译前检查镜像配方是 tar、升级脚�
 `sbe_detect_slot`、`spectrum,sbe1v1k` 分支与 `CI_DATAPART="rootfs_data"`、
 设备树**不带** `fstools_ignore_partname`；`verify-image.sh` 再从最终镜像里取
 tar 段、比对 `kernel` 段与发布的 FIT、反编译 DTB 查 `chosen` 与 pwm、确认镜像
-含 `mkfs.f2fs`/`fsck.f2fs`/`f2fs.ko`，并把镜像里的 `/lib/upgrade/platform.sh`
+含 `mkfs.f2fs`/`fsck.f2fs`（f2fs 驱动内建或以 `f2fs.ko` 形式存在均可），并把
+镜像里的 `/lib/upgrade/platform.sh`
 与装配树逐字节比对。
 
 本地增量构建要注意：`package/base-files/Makefile:18` 的 `PKG_FILE_DEPENDS` 只登记

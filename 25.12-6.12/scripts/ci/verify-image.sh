@@ -653,15 +653,20 @@ fi
 
 # overlay 文件系统（2026-11-28 方案 A）：overlay 在 GPT 的 p29（rootfs_data，
 # 512 MiB > fstools 的 F2FS_MINSIZE），fstools 在 preinit 用 mkfs.f2fs 格式化、
-# 挂载时用 f2fs.ko。fstools 不依赖 f2fs-tools 包，这些文件只能靠 seed 显式选包
-# 带进来；缺任何一件，首次启动建不出 /overlay（根文件系统只读）。
+# 挂载时用 f2fs 驱动。qualcommbe/ipq95xx 的 config-default 已经
+# CONFIG_F2FS_FS=y，所以驱动通常内建于内核（modules.builtin 里只有
+# f2fs.ko 这个裸文件名，kernel 包安装时去掉了路径），kmod-fs-f2fs 是空包；
+# 只有配置退化时才会出现独立的 f2fs.ko。两者取其一即可。fstools 不依赖
+# f2fs-tools 包，格式化工具只能靠 seed 显式选包带进来。
 for f in usr/sbin/mkfs.f2fs usr/sbin/fsck.f2fs; do
 	[ -x "$ROOTFS/$f" ] && ok "存在 /$f" || bad "缺少 /$f：rootfs_data 分区无法格式化/检查"
 done
 if find "$ROOTFS/lib/modules" -name 'f2fs.ko*' | grep -q .; then
 	ok "镜像含 f2fs.ko（kmod-fs-f2fs）"
+elif grep -qx 'f2fs.ko' "$ROOTFS"/lib/modules/*/modules.builtin 2>/dev/null; then
+	ok "f2fs 驱动内建于内核（CONFIG_F2FS_FS=y，无独立模块）"
 else
-	bad "镜像缺少 f2fs.ko：rootfs_data 分区挂不上，/overlay 不存在"
+	bad "镜像既无 f2fs.ko 也没有内建 f2fs：rootfs_data 分区挂不上，/overlay 不存在"
 fi
 
 # Stage 2.6：校准生成器必须在镜像里，且在 kmodloader 之前执行
