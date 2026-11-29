@@ -1,0 +1,30 @@
+From: SBE1V1K build <noreply@example.invalid>
+Subject: [PATCH] openwrt-keyring: 同时安装 snapshots 公钥
+
+0046 把 apk 源（VERSION_REPO）改为 https://downloads.openwrt.org/snapshots，
+但 openwrt-keyring 在 25.12 分支树里只安装 openwrt-25.12.pem（分支/发布签名
+钥）。snapshots 主线的 packages.adb 由 openwrt-snapshots.pem 签名，与镜像
+/etc/apk/keys 里现有两把钥（25.12、自签 public-key.pem）都对不上，设备上
+apk update 六行全部报 UNTRUSTED signature。
+
+keyring 仓库（PKG_SOURCE_VERSION 2025.12.10~f0670054）的 apk/ 目录里两把钥
+都在；main（6.18 树）的同一安装块装的就是 openwrt-snapshots.pem。这里把
+snapshots 钥一并安装：指向 snapshots 的 distfeeds 可验证通过，用户若在
+customfeeds.list 里加 releases 源，25.12 钥也仍然在位。
+
+验证：重建镜像后 /etc/apk/keys 同时含 openwrt-25.12.pem、
+openwrt-snapshots.pem 与自签 public-key.pem；用装配树的 host apk 以镜像
+密钥库对 snapshots 七行仓库执行 update，签名校验通过、无 UNTRUSTED 告警。
+设备行为（LuCI 软件包页升级）仍为 NOT TESTED。
+
+---
+--- a/package/system/openwrt-keyring/Makefile
++++ b/package/system/openwrt-keyring/Makefile
+@@ -34,6 +34,7 @@
+ define Package/openwrt-keyring/install
+ 	$(INSTALL_DIR) $(1)/etc/apk/keys/
+ 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/apk/openwrt-25.12.pem $(1)/etc/apk/keys/
++	$(INSTALL_DATA) $(PKG_BUILD_DIR)/apk/openwrt-snapshots.pem $(1)/etc/apk/keys/
+ endef
+ else
+ define Package/openwrt-keyring/install
