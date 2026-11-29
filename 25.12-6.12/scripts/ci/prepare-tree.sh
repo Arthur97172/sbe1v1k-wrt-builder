@@ -212,9 +212,10 @@ grep -q 'IMAGE/sysupgrade.bin/squashfs := .*sysupgrade-tar' \
 # 2026-11-28 方案 A 起，overlay 在 GPT 的 p29（rootfs_data），由 fstools 的
 # partname 驱动按 PARTNAME 选中；设备树一旦再把 fstools_ignore_partname 传给
 # 内核，fstools 就退回 rootdisk 驱动，overlay 又跑到 rootfs 尾部的 loop ext4。
-if grep -q 'fstools_ignore_partname' \
+# 只认 bootargs-append 里的真实赋值，避免注释里提到该字符串时误报。
+if grep -Eq 'bootargs-append[[:space:]]*=[[:space:]]*"[^"]*fstools_ignore_partname' \
 	"$BR/target/linux/qualcommbe/files/arch/arm64/boot/dts/qcom/ipq9574-sbe1v1k.dts"; then
-	echo "补丁应用异常：设备树仍带 fstools_ignore_partname（overlay 会退回 rootfs 尾部 loop ext4）" >&2
+	echo "补丁应用异常：设备树仍把 fstools_ignore_partname 传给内核（overlay 会退回 rootfs 尾部 loop ext4）" >&2
 	exit 1
 fi
 grep -q 'CI_DATAPART="rootfs_data"' "$UPG" \

@@ -59,8 +59,10 @@ grep -q '^sbe_detect_slot()' "$UPG" \
 # Plan A：overlay 在独立的 rootfs_data 分区（p29，512 MiB f2fs）。
 # 设备树不得再把 fstools 赶回 rootdisk（尾部 loop ext4）路径；升级脚本必须
 # 清空/回填这个分区，而不是在 rootfs 尾部建 loop 文件系统。
-if grep -q 'fstools_ignore_partname' "$DTS"; then
-	echo "[prepare] 设备树仍带 fstools_ignore_partname（overlay 会退回 rootfs 尾部）" >&2
+# 只认 bootargs-append 里的真实赋值：chosen 节点留了一段解释历史做法的注释，
+# 裸 grep 字符串会把注释命中成假 FAIL（CI run #153 即此）。
+if grep -Eq 'bootargs-append[[:space:]]*=[[:space:]]*"[^"]*fstools_ignore_partname' "$DTS"; then
+	echo "[prepare] 设备树仍把 fstools_ignore_partname 传给内核（overlay 会退回 rootfs 尾部）" >&2
 	exit 1
 fi
 MMC="$BR/target/linux/feeds/ipq95xx/base-files/lib/upgrade/mmc.sh"
