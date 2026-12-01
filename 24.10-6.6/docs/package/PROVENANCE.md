@@ -374,11 +374,11 @@ release tag（`v1.5.5` / `2.8.4-r1`，其余 pin 不动）。2026-11-19 用户�
 | `luci-app-online-upgrade` | `luci-app-online-upgrade` | `e5ed692b61710edcdf034e2f3aea7af275ab6b39` | 2026-11-29T05:43:14Z | `docs: 修正 apk 的 PKG_UPGRADE 说明`（tag `1.1.6-r1`） | GPL-2.0-only（`LICENSE`；上游原作为 gooyjq） | 504 KB |
 | `luci-app-ledfancontrol` | `luci-app-ledfancontrol` | `9dd7650369639b5fa37747765e3de18916265525` | 2026-11-29T03:49:00Z | `卸载恢复通用化：快照每颗灯的全部可写属性`（tag `1.2.0-r1`） | GPL-3.0-only（`LICENSE`） | 400 KB |
 | `luci-app-nssecm` | `luci-app-nssecm` | `acc222cf1db502e19091ac73339701ad068b490f` | 2026-11-13T03:48:43Z | `nssecm: add bottom padding for Argon section card, bump to 1.0.1-r1`（tag `1.0.1-r1`） | GPL-3.0-only（`LICENSE`） | 100 KB |
-| `luci-app-tasks` | `luci-app-tasks` | `4030f7c7cd282a7ae959f9e0c43e20347c5d2e2c` | 2026-11-23T23:50:59Z | `Discard added sections when the form does not validate`（tag `1.1.8-r1`，`PKG_VERSION 1.1.8`） | GPL-3.0-only（`LICENSE`；`PKG_LICENSE` 同） | 448 KB |
+| `luci-app-tasks` | `luci-app-tasks` | `8d2b8a7f94f0667ba7cc6fce1f041ce6181e30ec` | 2026-12-01T13:26:00Z | `Polish the task pages and unify the feature switch cards`（tag `1.2.0-r1`，`PKG_VERSION 1.2.0`） | GPL-3.0-only（`LICENSE`；`PKG_LICENSE` 同） | 488 KB |
 | `luci-app-smartnetpilot` | `luci-app-smartnetpilot` | `14b42cc05d81a72e15dba461880b0a851175a219` | 2026-11-22T00:26:49Z | `fix: keep the theme's chevron on select fields`（tag `1.2.7-r1`） | GPL-3.0-only（`LICENSE`） | 860 KB |
 | `luci-app-corestatus` | `luci-app-corestatus` | `5c62f19094504e682974ff69ca1d12fea2bf5deb` | 2026-11-14T03:04:06Z | `Merge branch 'release-1.0.4'`（tag `v1.0.4`） | GPL-3.0-only（`LICENSE`；Makefile `PKG_LICENSE` 同） | 388 KB |
 | `luci-app-oxidns` | `luci-app-oxidns` | `d98211bc4dbd6cacabda714461dc0dc96424db3e` | 2026-11-28T02:09:07Z | `fix(config): keep inline alert boxes inside the section card`（tag `v1.5.8`，`PKG_VERSION 1.5.8`） | GPL-3.0-or-later（`LICENSE`） | 1.2 MB |
-| `luci-app-meshassistant` | `luci-app-meshassistant` | `ac09b0d90e3533cb08777d9ee8f05fafa4c90aec` | 2026-11-28T07:51:47Z | `Read board.json through luci-rpc getBoardJSON`（tag `2.9.1-r1`） | GPL-3.0-only（`LICENSE`） | 964 KB |
+| `luci-app-meshassistant` | `luci-app-meshassistant` | `25383b076a2c887d59f36de7a8a5f361db5d2dac` | 2026-11-30T23:24:40Z | `Give both five-column status tables equal columns`（tag `2.9.2-r1`） | GPL-3.0-only（`LICENSE`） | 968 KB |
 | `luci-app-fileassistant` | `luci-app-fileassistant` | `f06c60e464e71583b3b0e221703e147c647bee30` | 2026-11-28T09:55:39Z | `Queue dropped installers and release 2.1.0-r1`（tag `2.1.0-r1`） | GPL-3.0-only（`LICENSE`；`PKG_LICENSE` 同） | 684 KB |
 | `luci-app-turboacc` | `luci-app-turboacc` | `d10cc9337a2a04dcdadd42ceac04aa272c780454` | 2026-11-19T11:32:51Z | `Release 1.3.2-r1`（tag `1.3.2-r1`） | GPL-3.0-only（`LICENSE`；`PKG_LICENSE` 同） | 340 KB |
 
@@ -596,13 +596,13 @@ commit”。标记行本身不要删改，否则脚本会报错退出。
 | `apps/luci-app-fcc` | `bbedf062ecd5f4795674fd9ba8c1e9a7ac555b55` | 1.2.4-r1（tag；PKG_VERSION 1.2.4） |
 | `apps/luci-app-fileassistant` | `f06c60e464e71583b3b0e221703e147c647bee30` | 2.1.0-r1（tag；PKG_VERSION 2.1.0；GPL-3.0-only；ucode+ucode-mod-fs；2026-11-28 加入） |
 | `apps/luci-app-ledfancontrol` | `9dd7650369639b5fa37747765e3de18916265525` | 1.2.0-r1（tag；PKG_VERSION 1.2.0；2026-11-29 刷新） |
-| `apps/luci-app-meshassistant` | `ac09b0d90e3533cb08777d9ee8f05fafa4c90aec` | 2.9.1-r1（tag；board.json 走 luci-rpc getBoardJSON；2026-11-28 起 eth0 外部口回程；依赖 routing feed 的 batctl/kmod-batman-adv） |
+| `apps/luci-app-meshassistant` | `25383b076a2c887d59f36de7a8a5f361db5d2dac` | 2.9.2-r1（tag；五列状态表等宽列；board.json 走 luci-rpc getBoardJSON；eth0 外部口回程；依赖 routing feed 的 batctl/kmod-batman-adv；2026-12-01 刷新） |
 | `apps/luci-app-nssecm` | `acc222cf1db502e19091ac73339701ad068b490f` | 1.0.1-r1（tag） |
 | `apps/luci-app-online-upgrade` | `e5ed692b61710edcdf034e2f3aea7af275ab6b39` | 1.1.6-r1（tag；PKG_VERSION 1.1.6；2026-11-29 刷新） |
 | `apps/luci-app-oxidns` | `d98211bc4dbd6cacabda714461dc0dc96424db3e` | v1.5.8（tag；PKG_VERSION 1.5.8；内联提示框收在分区内；2026-11-28 刷新） |
 | `apps/luci-app-smartnetpilot` | `14b42cc05d81a72e15dba461880b0a851175a219` | 1.2.7-r1（tag；2026-11-22 刷新） |
 | `apps/luci-app-substore` | `8ab8ba773ae28812a1c315a3d4d40ec10de1eb09` | 2.9.0-r1（tag；2026-11-28 刷新） |
-| `apps/luci-app-tasks` | `4030f7c7cd282a7ae959f9e0c43e20347c5d2e2c` | 1.1.8-r1（tag；PKG_VERSION 1.1.8；表单校验失败时丢弃新增分段；2026-11-24 刷新） |
+| `apps/luci-app-tasks` | `8d2b8a7f94f0667ba7cc6fce1f041ce6181e30ec` | 1.2.0-r1（tag；PKG_VERSION 1.2.0；任务页 UI 打磨、功能开关卡片统一；2026-12-01 刷新） |
 | `apps/luci-app-turboacc` | `d10cc9337a2a04dcdadd42ceac04aa272c780454` | 1.3.2-r1（tag；PKG_VERSION 1.3.2；GPL-3.0-only；po/zh_Hans；2026-11-19 刷新） |
 | `repo argon` | `1917d2f0c02d084bf1311310d0fe55f1803ae121` | thirdparty/luci-theme-argon |
 | `repo mosdns-luci` | `dbdd91ab8ac8b079b6a3ca1a48d99e970d17111b` | thirdparty/luci-app-mosdns |
