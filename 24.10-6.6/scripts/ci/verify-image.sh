@@ -578,6 +578,11 @@ wmod=$(find "$ROOTFS/lib/modules" -name 'wireguard.ko*' -print -quit 2>/dev/null
 [ -n "$wmod" ] \
 	&& ok "存在 wireguard 内核模块（${wmod#"$ROOTFS"/}）" \
 	|| bad "缺少 wireguard 内核模块（kmod-wireguard 未编出）"
+# 2026-12-03 用户要求：BBR 拥塞控制模块必须在镜像里（kmod-tcp-bbr）。
+bmod=$(find "$ROOTFS/lib/modules" -name 'tcp_bbr.ko*' -print -quit 2>/dev/null || true)
+[ -n "$bmod" ] \
+	&& ok "存在 BBR 内核模块（${bmod#"$ROOTFS"/}）" \
+	|| bad "缺少 BBR 内核模块（kmod-tcp-bbr 未编出）"
 
 # ---- Plan A：overlay 在 rootfs_data 分区（f2fs）-----------------------------
 # 首启时 fstools 在 preinit 用 mkfs.f2fs 格式化 p29，缺工具会静默退回 tmpfs

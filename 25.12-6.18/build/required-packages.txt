@@ -32,6 +32,8 @@ kmod-nft-tproxy
 # wifi_qos：给 QSDK hostapd 的 SCS 提供 netdev egress 钩子（CONFIG_NETFILTER_EGRESS）。
 kmod-nft-netdev
 kmod-br-netfilter
+# BBR 拥塞控制（2026-12-03 用户要求；net/ipv4/tcp_bbr.ko）。
+kmod-tcp-bbr
 curl
 tar
 xz-utils

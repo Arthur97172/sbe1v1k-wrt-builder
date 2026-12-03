@@ -361,7 +361,9 @@ GPIO 40 原本就由 `pwm_pins/mux_5` 配成上拉 GPIO，缺的只是把风扇�
 
 系统工具与内核模块（文件 B 显式列出，`verify-image.sh` 逐条断言）：`openssh-client-utils`、
 `tmux`、`curl`、`tar`、`wget-ssl`、`ca-bundle`、`ca-certificates`、`kmod-br-netfilter`、
-`kmod-nft-socket`、`kmod-nft-tproxy`、`wireguard-tools`、`kmod-wireguard`。无线侧仍是
+`kmod-nft-socket`、`kmod-nft-tproxy`、`wireguard-tools`、`kmod-wireguard`、
+`kmod-tcp-bbr`（2026-12-03 加入；`net/ipv4/tcp_bbr.ko` + `sysctl.d/12-tcp-bbr.conf`，
+把默认拥塞控制切到 BBR）。无线侧仍是
 `wpad-mesh-openssl-noextns`（见下节）。
 
 

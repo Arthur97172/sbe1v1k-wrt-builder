@@ -216,6 +216,9 @@ CONFIG_PACKAGE_luci-i18n-upnp-zh-cn=y
 # Go-1.23-compatible release and are deliberately not built (user decision,
 # 2026-10-22).
 CONFIG_PACKAGE_dnsmasq-full=y
+# 2026-12-03 用户要求：BBR 拥塞控制（net/ipv4/tcp_bbr.ko，无额外依赖；
+# 建议配合 fq 队列，内核 4.13+ 有内部 pacing 回退）。
+CONFIG_PACKAGE_kmod-tcp-bbr=y
 CONFIG_PACKAGE_kmod-tun=y
 CONFIG_PACKAGE_kmod-inet-diag=y
 CONFIG_PACKAGE_kmod-nft-socket=y
