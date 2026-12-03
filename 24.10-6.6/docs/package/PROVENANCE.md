@@ -374,10 +374,20 @@ release tag（`v1.5.5` / `2.8.4-r1`，其余 pin 不动）。2026-11-19 用户�
 再按下标取值」，语义不变；20 个 `.uc` + 8 个 `.ut` 在三版 ucode
 （2025.07.18 / 2026.01.16 / 2026.10.28）上编译全部通过。三条线 pin 同一提交；
 镜像未重编、未上机验证（`NOT TESTED`）。
+2026-12-03：`substore` 2.9.1-r1 → 2.9.2-r1（用户报告 25.12-6.12 上仍报
+`Module does not export floor`）。根因是 `math` 模块的 `floor` / `ceil` /
+`isinf` 直到 ucode 2026-10-28 才加入导出表，旧版在 `import` 阶段即校验导出名；
+本线（2025.07.18）与 25.12-6.12（2026.01.16）都会失败。2.9.2 把这三个函数改为
+插件内等价实现（`int()` 修正方向），`math` 只保留三版共有的 `isnan` / `rand` /
+`srand`；控制器平均延迟改用 `int(x + 0.5)`。门禁同步收紧为**严格导出 stub**
+（`math` 只导出旧版真实存在的名字）：2.9.1 在旧版上复现
+`Module /tmp/…/math.uc does not export 'floor'`，2.9.2 在 20 `.uc` + 8 `.ut`
+三版编译全 PASS，`util` 纯函数运行时冒烟 16 项全 PASS（含 ±Infinity 编码为
+`null`）。三条线 pin 同一提交；镜像未重编、未上机验证（`NOT TESTED`）。
 
 | 应用 | 远端（`https://github.com/Arthur97172/…`） | **固定 SHA** | 提交时间 | 提交标题 | 许可证 | 本地体积 |
 |---|---|---|---|---|---|---|
-| `luci-app-substore` | `luci-app-substore` | `ca2af68a6af563214b0480fd8ad33ee00852ca7b` | 2026-12-02T13:30:54Z | `fix(ucode): 移除数组解构声明，兼容 24.10/25.12 的旧 ucode（2.9.1-r1）`（tag `2.9.1-r1`） | GPL-3.0-or-later（`LICENSE`；Makefile 未设 `PKG_LICENSE`） | 1.0 MB |
+| `luci-app-substore` | `luci-app-substore` | `faaa890c69fb95544b015bcdb0696a04f7f75274` | 2026-12-03T00:02:24Z | `fix(ucode): 不再依赖 math.floor/ceil/isinf，兼容旧版 ucode（2.9.2-r1）`（tag `2.9.2-r1`） | GPL-3.0-or-later（`LICENSE`；Makefile 未设 `PKG_LICENSE`） | 1.0 MB |
 | `luci-app-fcc` | `luci-app-fcc` | `bbedf062ecd5f4795674fd9ba8c1e9a7ac555b55` | 2026-11-08T13:03:42Z | `Let Ctrl+V paste into the Web Console and its browser window`（tag `1.2.4-r1`） | GPL-3.0（`LICENSE`） | 2.6 MB |
 | `luci-app-online-upgrade` | `luci-app-online-upgrade` | `e5ed692b61710edcdf034e2f3aea7af275ab6b39` | 2026-11-29T05:43:14Z | `docs: 修正 apk 的 PKG_UPGRADE 说明`（tag `1.1.6-r1`） | GPL-2.0-only（`LICENSE`；上游原作为 gooyjq） | 504 KB |
 | `luci-app-ledfancontrol` | `luci-app-ledfancontrol` | `9dd7650369639b5fa37747765e3de18916265525` | 2026-11-29T03:49:00Z | `卸载恢复通用化：快照每颗灯的全部可写属性`（tag `1.2.0-r1`） | GPL-3.0-only（`LICENSE`） | 400 KB |
@@ -609,7 +619,7 @@ commit”。标记行本身不要删改，否则脚本会报错退出。
 | `apps/luci-app-online-upgrade` | `e5ed692b61710edcdf034e2f3aea7af275ab6b39` | 1.1.6-r1（tag；PKG_VERSION 1.1.6；2026-11-29 刷新） |
 | `apps/luci-app-oxidns` | `d98211bc4dbd6cacabda714461dc0dc96424db3e` | v1.5.8（tag；PKG_VERSION 1.5.8；内联提示框收在分区内；2026-11-28 刷新） |
 | `apps/luci-app-smartnetpilot` | `14b42cc05d81a72e15dba461880b0a851175a219` | 1.2.7-r1（tag；2026-11-22 刷新） |
-| `apps/luci-app-substore` | `ca2af68a6af563214b0480fd8ad33ee00852ca7b` | 2.9.1-r1（tag；移除解构声明，兼容 24.10/6.12 旧 ucode；2026-12-02 刷新） |
+| `apps/luci-app-substore` | `faaa890c69fb95544b015bcdb0696a04f7f75274` | 2.9.2-r1（tag；移除解构声明 + 本地 floor/ceil/isinf，兼容 24.10/6.12 旧 ucode；2026-12-03 刷新） |
 | `apps/luci-app-tasks` | `bd42ffb25c8a4e7e501f474ea2a172f5b5c937b1` | 1.2.1-r1（tag；PKG_VERSION 1.2.1；页面说明移至功能开关下方；2026-12-01 刷新） |
 | `apps/luci-app-turboacc` | `d10cc9337a2a04dcdadd42ceac04aa272c780454` | 1.3.2-r1（tag；PKG_VERSION 1.3.2；GPL-3.0-only；po/zh_Hans；2026-11-19 刷新） |
 | `repo argon` | `1917d2f0c02d084bf1311310d0fe55f1803ae121` | thirdparty/luci-theme-argon |

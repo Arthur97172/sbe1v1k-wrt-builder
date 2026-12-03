@@ -41,6 +41,12 @@
   2 处行首裸解构赋值改为「先接收数组、再按下标取值」，语义不变；20 个 `.uc`
   + 8 个 `.ut` 在三版 ucode 上编译全部通过。三条线 pin 同一提交；镜像未重编、
   未上机验证。
+- 2026-12-03：`substore` 2.9.1-r1 → 2.9.2-r1。2.9.1 在本线（ucode 2026.01.16）
+  上打开插件仍报 `Module does not export floor`：`floor` / `ceil` / `isinf`
+  直到 ucode 2026-10-28 才进 `math` 模块导出表，旧版在 `import` 阶段校验即失败。
+  2.9.2 改为插件内等价实现，`math` 只留三版共有的 `isnan` / `rand` / `srand`；
+  验证门禁改为严格导出 stub，2.9.1 在同门禁下复现该报错、2.9.2 三版编译与
+  `util` 纯函数运行时冒烟全 PASS。三条线 pin 同一提交；镜像未重编、未上机验证。
 - 第三方插件授权状态统一记 `LICENSE_REVIEW_REQUIRED`：即使 Makefile 里写了
   `PKG_LICENSE`，也尚未做过随镜像公开分发的法务确认。自维护包按各自
   `PKG_LICENSE` 记录。
@@ -55,7 +61,7 @@
 | 2 | LED 风扇控制 | luci-app-ledfancontrol | Arthur97172/luci-app-ledfancontrol | 1.2.0-r1 | luci-i18n-ledfancontrol-zh-cn | GPL-3.0-only |
 | 3 | NS-SECM | luci-app-nssecm | Arthur97172/luci-app-nssecm | 1.0.1-r1 | luci-i18n-nssecm-zh-cn | GPL-3.0-only |
 | 4 | 在线升级 | luci-app-online-upgrade | Arthur97172/luci-app-online-upgrade | 1.1.6-r1 | luci-i18n-online-upgrade-zh-cn | GPL-2.0-only |
-| 5 | 订阅存储 | luci-app-substore | Arthur97172/luci-app-substore | 2.9.1-r1 | luci-i18n-substore-zh-cn | 未声明 |
+| 5 | 订阅存储 | luci-app-substore | Arthur97172/luci-app-substore | 2.9.2-r1 | luci-i18n-substore-zh-cn | 未声明 |
 | 6 | 任务计划 | luci-app-tasks | Arthur97172/luci-app-tasks | 1.2.1-r1 | luci-i18n-tasks-zh-cn | GPL-3.0-only |
 | 7 | SmartNetPilot | luci-app-smartnetpilot | Arthur97172/luci-app-smartnetpilot | 1.2.7-r1 | luci-i18n-smartnetpilot-zh-cn | GPL-3.0-only |
 | 8 | 核心状态 | luci-app-corestatus | Arthur97172/luci-app-corestatus | 1.0.4-r1 | luci-i18n-corestatus-zh-cn | GPL-3.0-only |
