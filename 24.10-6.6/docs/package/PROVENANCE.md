@@ -387,13 +387,23 @@ release tag（`v1.5.5` / `2.8.4-r1`，其余 pin 不动）。2026-11-19 用户�
 `faaa890c` 构建）打开「服务 → 订阅管理」不再报错，2026-12-03 用户确认 PASS；
 25.12-6.12 v122-1 与 25.12-6.18 v30-1 同样 PASS，三线收口。
 
+2026-12-03 第二轮（用户要求核全表）：`nssecm` `1.0.1-r1` → `1.1.0-r1`
+（卸载时清 ECM 配置并登出，`uci-defaults` 与 `ucitrack` 同步改），`passwall`
+`26.11.23-r1` → `26.12.1-r1`（14 个上游提交：nftables/iptables 规则批量清理、
+sing-box/Xray 动态 ECH 的 DNS 解析器选择、TCP DNS 代理重复规则、Tailscale
+fwmark 冲突等），`passwall-packages` 分支头前进到 `f28b7754`（只动
+`sing-box` / `v2ray-plugin`，7 个入选包内容未变）。其余 pin 不变；`luci-theme-argon`
+未变，不涉及 argon-config；bandix 前后端已于 2026-11-15 整体移除。三棵树
+（24.10 / 25.12-6.12 / 25.12-6.18）本地编译均 PASS（`luci-app-nssecm_1.1.0-r1`、
+`luci-app-passwall_26.12.1-r1`）；镜像未重编、未上机验证（`NOT TESTED`）。
+
 | 应用 | 远端（`https://github.com/Arthur97172/…`） | **固定 SHA** | 提交时间 | 提交标题 | 许可证 | 本地体积 |
 |---|---|---|---|---|---|---|
 | `luci-app-substore` | `luci-app-substore` | `faaa890c69fb95544b015bcdb0696a04f7f75274` | 2026-12-03T00:02:24Z | `fix(ucode): 不再依赖 math.floor/ceil/isinf，兼容旧版 ucode（2.9.2-r1）`（tag `2.9.2-r1`） | GPL-3.0-or-later（`LICENSE`；Makefile 未设 `PKG_LICENSE`） | 1.0 MB |
 | `luci-app-fcc` | `luci-app-fcc` | `bbedf062ecd5f4795674fd9ba8c1e9a7ac555b55` | 2026-11-08T13:03:42Z | `Let Ctrl+V paste into the Web Console and its browser window`（tag `1.2.4-r1`） | GPL-3.0（`LICENSE`） | 2.6 MB |
 | `luci-app-online-upgrade` | `luci-app-online-upgrade` | `e5ed692b61710edcdf034e2f3aea7af275ab6b39` | 2026-11-29T05:43:14Z | `docs: 修正 apk 的 PKG_UPGRADE 说明`（tag `1.1.6-r1`） | GPL-2.0-only（`LICENSE`；上游原作为 gooyjq） | 504 KB |
 | `luci-app-ledfancontrol` | `luci-app-ledfancontrol` | `9dd7650369639b5fa37747765e3de18916265525` | 2026-11-29T03:49:00Z | `卸载恢复通用化：快照每颗灯的全部可写属性`（tag `1.2.0-r1`） | GPL-3.0-only（`LICENSE`） | 400 KB |
-| `luci-app-nssecm` | `luci-app-nssecm` | `acc222cf1db502e19091ac73339701ad068b490f` | 2026-11-13T03:48:43Z | `nssecm: add bottom padding for Argon section card, bump to 1.0.1-r1`（tag `1.0.1-r1`） | GPL-3.0-only（`LICENSE`） | 100 KB |
+| `luci-app-nssecm` | `luci-app-nssecm` | `59e6bfcfd791dda1f032ae1148cbaec71bf5c7e5` | 2026-12-02T23:15:57Z | `README: replace screenshot with the correct page`（tag `1.1.0-r1`；前一提交为卸载清理与 1.1.0 版本号） | GPL-3.0-only（`LICENSE`） | 928 KB |
 | `luci-app-tasks` | `luci-app-tasks` | `bd42ffb25c8a4e7e501f474ea2a172f5b5c937b1` | 2026-12-01T13:54:56Z | `Place the page descriptions below the feature switches`（tag `1.2.1-r1`，`PKG_VERSION 1.2.1`） | GPL-3.0-only（`LICENSE`；`PKG_LICENSE` 同） | 492 KB |
 | `luci-app-smartnetpilot` | `luci-app-smartnetpilot` | `14b42cc05d81a72e15dba461880b0a851175a219` | 2026-11-22T00:26:49Z | `fix: keep the theme's chevron on select fields`（tag `1.2.7-r1`） | GPL-3.0-only（`LICENSE`） | 860 KB |
 | `luci-app-corestatus` | `luci-app-corestatus` | `5c62f19094504e682974ff69ca1d12fea2bf5deb` | 2026-11-14T03:04:06Z | `Merge branch 'release-1.0.4'`（tag `v1.0.4`） | GPL-3.0-only（`LICENSE`；Makefile `PKG_LICENSE` 同） | 388 KB |
@@ -518,8 +528,8 @@ mosdns 前端（`luci-app-mosdns` + `geo2txt`）源码构建，mosdns 后端本�
 
 | 目录 | 远端 | **固定 commit** | 提交时间 | 提交标题 | 许可证 |
 |---|---|---|---|---|---|
-| `openwrt-passwall` | `Openwrt-Passwall/openwrt-passwall` | `c3a2c54390d7bbfcce8920e81ca72521b2ad38ed` | 2026-11-23T14:25:34Z | `luci: bump 26.11.23`（tag `26.11.23-1`） | GPL-3.0（`LICENSE`；Makefile 头声明 GPLv3） |
-| `openwrt-passwall-packages` | `Openwrt-Passwall/openwrt-passwall-packages` | `1ad22706a9377880628a6fd334c6a20298d1281e` | 2026-11-28T16:05:46+08:00 | `sing-box: update to 1.14.6 (#788)`（仓库无版本 tag，取 `main` 分支头；2026-11-28 再次刷新，7 个入选包内容未变） | 逐包声明（见下表）；仓库无顶层 `LICENSE` |
+| `openwrt-passwall` | `Openwrt-Passwall/openwrt-passwall` | `7b42a315d8cf94790cc2f6cac0db530f2ad6e453` | 2026-12-01T23:09:29+08:00 | `luci: bump 26.12.1`（tag `26.12.1-1`） | GPL-3.0（`LICENSE`；Makefile 头声明 GPLv3） |
+| `openwrt-passwall-packages` | `Openwrt-Passwall/openwrt-passwall-packages` | `f28b775478a55e041d4316f9298707988fdfe6d7` | 2026-12-02T01:11:52+08:00 | `sing-box: update to 1.14.7 (#790)`（仓库无版本 tag，取 `main` 分支头；2026-12-03 刷新，7 个入选包内容未变） | 逐包声明（见下表）；仓库无顶层 `LICENSE` |
 | `OpenWrt-nikki` | `nikkinikki-org/OpenWrt-nikki` | `78e1a751d55ed0762811f054ee699049473da7b8` | 2026-10-14T17:11:28+08:00 | `fix: do not restart cron service after crontab changed` | GPL-3.0（`LICENSE`） |
 | `OpenClash` | `vernesong/OpenClash` | `e553e82e01c697aefbe1555261a503f425e00ccd` | 2026-10-11T13:10:57+08:00 | `0.48.002` | **MIT**（`LICENSE`，Copyright 2019-2026 vernesong） |
 | `luci-app-poweroff` | `Arthur97172/luci-app-poweroff` | `05f8ac3e8bfc6c176efe7648959cb816cf555b51` | 2026-10-25T13:34:55Z | `docs: reorder README sections and add screenshot` | GPL-3.0-only（`LICENSE` 与 `PKG_LICENSE` 一致） |
@@ -614,10 +624,10 @@ commit”。标记行本身不要删改，否则脚本会报错退出。
 | --- | --- | --- |
 | `apps/luci-app-corestatus` | `5c62f19094504e682974ff69ca1d12fea2bf5deb` | v1.0.4（tag；PKG_VERSION 1.0.4；PKG_RELEASE 1） |
 | `apps/luci-app-fcc` | `bbedf062ecd5f4795674fd9ba8c1e9a7ac555b55` | 1.2.4-r1（tag；PKG_VERSION 1.2.4） |
-| `apps/luci-app-fileassistant` | `f06c60e464e71583b3b0e221703e147c647bee30` | 2.1.0-r1（tag；PKG_VERSION 2.1.0；GPL-3.0-only；ucode+ucode-mod-fs；2026-11-28 加入） |
+| `apps/luci-app-fileassistant` | `f06c60e464e71583b3b0e221703e147c647bee30` | 2.1.0-r1（tag；ucode 后端，+ucode +ucode-mod-fs；GPL-3.0-only） |
 | `apps/luci-app-ledfancontrol` | `9dd7650369639b5fa37747765e3de18916265525` | 1.2.0-r1（tag；PKG_VERSION 1.2.0；2026-11-29 刷新） |
-| `apps/luci-app-meshassistant` | `25383b076a2c887d59f36de7a8a5f361db5d2dac` | 2.9.2-r1（tag；五列状态表等宽列；board.json 走 luci-rpc getBoardJSON；eth0 外部口回程；依赖 routing feed 的 batctl/kmod-batman-adv；2026-12-01 刷新） |
-| `apps/luci-app-nssecm` | `acc222cf1db502e19091ac73339701ad068b490f` | 1.0.1-r1（tag） |
+| `apps/luci-app-meshassistant` | `25383b076a2c887d59f36de7a8a5f361db5d2dac` | 2.9.2-r1（tag；五列状态表等宽列；eth0 外部口回程、board.json 走 luci-rpc getBoardJSON；依赖 routing feed 的 batctl/kmod-batman-adv；2026-12-01 刷新） |
+| `apps/luci-app-nssecm` | `59e6bfcfd791dda1f032ae1148cbaec71bf5c7e5` | 1.1.0-r1（tag；卸载时清 ECM 配置并登出） |
 | `apps/luci-app-online-upgrade` | `e5ed692b61710edcdf034e2f3aea7af275ab6b39` | 1.1.6-r1（tag；PKG_VERSION 1.1.6；2026-11-29 刷新） |
 | `apps/luci-app-oxidns` | `d98211bc4dbd6cacabda714461dc0dc96424db3e` | v1.5.8（tag；PKG_VERSION 1.5.8；内联提示框收在分区内；2026-11-28 刷新） |
 | `apps/luci-app-smartnetpilot` | `14b42cc05d81a72e15dba461880b0a851175a219` | 1.2.7-r1（tag；2026-11-22 刷新） |
@@ -628,8 +638,8 @@ commit”。标记行本身不要删改，否则脚本会报错退出。
 | `repo mosdns-luci` | `dbdd91ab8ac8b079b6a3ca1a48d99e970d17111b` | thirdparty/luci-app-mosdns |
 | `repo nikki` | `78e1a751d55ed0762811f054ee699049473da7b8` | thirdparty/OpenWrt-nikki |
 | `repo openclash` | `e553e82e01c697aefbe1555261a503f425e00ccd` | thirdparty/OpenClash |
-| `repo passwall` | `c3a2c54390d7bbfcce8920e81ca72521b2ad38ed` | thirdparty/openwrt-passwall |
-| `repo passwall-packages` | `1ad22706a9377880628a6fd334c6a20298d1281e` | thirdparty/openwrt-passwall-packages（2026-11-28 分支头） |
+| `repo passwall` | `7b42a315d8cf94790cc2f6cac0db530f2ad6e453` | thirdparty/openwrt-passwall |
+| `repo passwall-packages` | `f28b775478a55e041d4316f9298707988fdfe6d7` | thirdparty/openwrt-passwall-packages |
 | `repo poweroff` | `05f8ac3e8bfc6c176efe7648959cb816cf555b51` | thirdparty/luci-app-poweroff |
 <!-- pins:end -->
 

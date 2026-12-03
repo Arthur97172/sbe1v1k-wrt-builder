@@ -48,6 +48,15 @@
   验证门禁改为严格导出 stub，2.9.1 在同门禁下复现该报错、2.9.2 三版编译与
   `util` 纯函数运行时冒烟全 PASS。三条线 pin 同一提交。真机：本线 v122-1、24.10 v160-2、
   6.18 v30-1 打开订阅管理均不再报错，2026-12-03 用户逐线确认 PASS。
+- 2026-12-03 第二轮（用户要求核全表）：`nssecm` 1.0.1-r1 → 1.1.0-r1（卸载时
+  清 ECM 配置并登出、uci-defaults/ucitrack 同步）、`passwall` 26.11.23-r1 →
+  26.12.1-r1（14 个上游提交：nftables/iptables 规则批量清理、sing-box/Xray
+  动态 ECH 的 DNS 解析器选择、TCP DNS 代理重复规则、Tailscale fwmark 冲突等）。
+  `passwall-packages` 分支头前进到 f28b7754（只动 sing-box/v2ray-plugin，
+  6 个入选包内容未变）。其余 16 个仓库已是最新；`luci-theme-argon` 未变，
+  故不涉及 argon-config；bandix 前后端已于 2026-11-15 整体移除，不在清单内。
+  三线 pin 已同步，三棵树本地编译均 PASS（nssecm 1.1.0-r1、passwall
+  26.12.1-r1）；镜像未重编、未上机验证。
 - 第三方插件授权状态统一记 `LICENSE_REVIEW_REQUIRED`：即使 Makefile 里写了
   `PKG_LICENSE`，也尚未做过随镜像公开分发的法务确认。自维护包按各自
   `PKG_LICENSE` 记录。
@@ -60,7 +69,7 @@
 |---|---|---|---|---|---|---|
 | 1 | FCC 加速 | luci-app-fcc | Arthur97172/luci-app-fcc | 1.2.4-r1 | luci-i18n-fcc-zh-cn | GPL-3.0 |
 | 2 | LED 风扇控制 | luci-app-ledfancontrol | Arthur97172/luci-app-ledfancontrol | 1.2.0-r1 | luci-i18n-ledfancontrol-zh-cn | GPL-3.0-only |
-| 3 | NS-SECM | luci-app-nssecm | Arthur97172/luci-app-nssecm | 1.0.1-r1 | luci-i18n-nssecm-zh-cn | GPL-3.0-only |
+| 3 | NS-SECM | luci-app-nssecm | Arthur97172/luci-app-nssecm | 1.1.0-r1 | luci-i18n-nssecm-zh-cn | GPL-3.0-only |
 | 4 | 在线升级 | luci-app-online-upgrade | Arthur97172/luci-app-online-upgrade | 1.1.6-r1 | luci-i18n-online-upgrade-zh-cn | GPL-2.0-only |
 | 5 | 订阅存储 | luci-app-substore | Arthur97172/luci-app-substore | 2.9.2-r1 | luci-i18n-substore-zh-cn | 未声明 |
 | 6 | 任务计划 | luci-app-tasks | Arthur97172/luci-app-tasks | 1.2.1-r1 | luci-i18n-tasks-zh-cn | GPL-3.0-only |
@@ -71,7 +80,7 @@
 | 11 | Mesh 助手 | luci-app-meshassistant | Arthur97172/luci-app-meshassistant | 2.9.2-r1 | luci-i18n-meshassistant-zh-cn | GPL-3.0-only |
 | 12 | TurboACC | luci-app-turboacc | Arthur97172/luci-app-turboacc | 1.3.2-r1 | luci-i18n-turboacc-zh-cn | GPL-3.0-only |
 | 13 | 文件助手 | luci-app-fileassistant | Arthur97172/luci-app-fileassistant | 2.1.0-r1 | luci-i18n-fileassistant-zh-cn | GPL-3.0-only |
-| 14 | PassWall | luci-app-passwall | Openwrt-Passwall/openwrt-passwall | 26.11.23-r1 | luci-i18n-passwall-zh-cn | LICENSE_REVIEW_REQUIRED |
+| 14 | PassWall | luci-app-passwall | Openwrt-Passwall/openwrt-passwall | 26.12.1-r1 | luci-i18n-passwall-zh-cn | LICENSE_REVIEW_REQUIRED |
 | 15 | Nikki | luci-app-nikki | nikkinikki-org/OpenWrt-nikki | 1.26.2-r1 | luci-i18n-nikki-zh-cn | LICENSE_REVIEW_REQUIRED |
 | 16 | OpenClash | luci-app-openclash | vernesong/OpenClash | 0.48.002 | 无独立包（自带 .lmo） | LICENSE_REVIEW_REQUIRED |
 | 17 | Argon 主题 | luci-theme-argon | jerrykuku/luci-theme-argon | 3.2.0-r20261124 | luci-i18n-argon-config-zh-cn | LICENSE_REVIEW_REQUIRED |
