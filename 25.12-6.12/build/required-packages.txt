@@ -29,6 +29,7 @@ f2fsck
 libf2fs
 openssh-client-utils
 tmux
+ethtool
 kmod-nft-socket
 kmod-nft-tproxy
 # wifi_qos：给 QSDK hostapd 的 SCS 提供 netdev egress 钩子（CONFIG_NETFILTER_EGRESS）。

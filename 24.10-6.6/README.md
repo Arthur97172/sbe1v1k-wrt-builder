@@ -363,7 +363,9 @@ GPIO 40 原本就由 `pwm_pins/mux_5` 配成上拉 GPIO，缺的只是把风扇�
 `tmux`、`curl`、`tar`、`wget-ssl`、`ca-bundle`、`ca-certificates`、`kmod-br-netfilter`、
 `kmod-nft-socket`、`kmod-nft-tproxy`、`wireguard-tools`、`kmod-wireguard`、
 `kmod-tcp-bbr`（2026-12-03 加入；`net/ipv4/tcp_bbr.ko` + `sysctl.d/12-tcp-bbr.conf`，
-把默认拥塞控制切到 BBR）。无线侧仍是
+把默认拥塞控制切到 BBR）、`kmod-nft-netdev`、`ethtool`（2026-12-04 加入；tiny 变体，
+`/usr/sbin/ethtool`，用于链路诊断和 `ethtool -r` 自协商重训；不选与之冲突、
+依赖 libmnl 的 `ethtool-full`）。无线侧仍是
 `wpad-mesh-openssl-noextns`（见下节）。
 
 

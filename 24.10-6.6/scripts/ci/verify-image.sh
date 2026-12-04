@@ -583,6 +583,10 @@ bmod=$(find "$ROOTFS/lib/modules" -name 'tcp_bbr.ko*' -print -quit 2>/dev/null |
 [ -n "$bmod" ] \
 	&& ok "存在 BBR 内核模块（${bmod#"$ROOTFS"/}）" \
 	|| bad "缺少 BBR 内核模块（kmod-tcp-bbr 未编出）"
+# 2026-12-04 用户要求：ethtool 诊断工具必须在镜像里（tiny 变体，/usr/sbin/ethtool）。
+[ -x "$ROOTFS/usr/sbin/ethtool" ] \
+	&& ok "存在 /usr/sbin/ethtool（ethtool）" \
+	|| bad "缺少 /usr/sbin/ethtool（ethtool 未编出）"
 
 # ---- Plan A：overlay 在 rootfs_data 分区（f2fs）-----------------------------
 # 首启时 fstools 在 preinit 用 mkfs.f2fs 格式化 p29，缺工具会静默退回 tmpfs
