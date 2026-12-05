@@ -1,0 +1,50 @@
+Subject: [PATCH] ath12k: reject set_mtu when the VIF has no ar attached
+
+ath12k_mac_op_set_mtu() dereferences ahvif->ah through the cleanup guard
+
+    guard(wiphy)(ahvif->ah->hw->wiphy);
+
+before checking anything else about the VIF.  ahvif->ah is only assigned
+once the VIF is fully brought up (ath12k_mac_assign_vif_chanctx() and the
+vdev start path); a VIF that is still being set up, or whose setup failed
+(for example the duplicate-MAC rejection the firmware emits for a mesh VIF
+while another netdev already owns that address), has ah == NULL.
+
+netifd issues a MTU ioctl on every netdev it configures, and mac80211
+routes change_mtu to the driver op.  In the failing sequence one mesh
+apply created the mesh interface, the firmware rejected it with DUP MAC,
+and netifd's dev_ifsioc then reached ath12k_mac_op_set_mtu with ah still
+NULL.  The guard dereferenced address 0:
+
+    Unable to handle kernel access to user memory outside uaccess routines
+      at virtual address 0000000000000000
+    Oops: 0000000096000005 [#1] PREEMPT SMP
+    CPU: 2 PID: 1444 Comm: netifd
+    pc : ath12k_mac_op_set_mtu+0x30/0x150 [ath12k]
+    Call trace:
+      ath12k_mac_op_set_mtu
+      ieee80211_ibss_leave (ieee80211_change_mtu)
+      dev_set_mtu / dev_ifsioc / sock_ioctl
+
+With panic_on_oops=1 and panic=3, which the 24.10 image ships, that oops
+reboots the router three seconds later, which is why clicking Reapply in
+MESH assistant restarted the device.  The 25.12 lines use the upstream
+ath12k, which has no change_mtu op, so they are not affected.
+
+The codelinaro copy of this file already carries the missing check before
+the guard.  Add it here too: without an ar there is nothing to lock and
+nothing to update, so report -EINVAL and let the caller retry once the
+VIF is usable.
+
+--- a/qca/src/mac80211/wlan-open/backports-6.1-9a0dddfb3/drivers/net/wireless/ath/ath12k/mac.c
++++ b/qca/src/mac80211/wlan-open/backports-6.1-9a0dddfb3/drivers/net/wireless/ath/ath12k/mac.c
+@@ -725,6 +725,9 @@
+ 	if (!wdev)
+ 		return -ENODEV;
+ 
++	if (!ahvif->ah)
++		return -EINVAL;
++
+ 	guard(wiphy)(ahvif->ah->hw->wiphy);
+ 	if (ahvif->vdev_type == WMI_VDEV_TYPE_MONITOR || !wdev->netdev)
+ 		return 0;

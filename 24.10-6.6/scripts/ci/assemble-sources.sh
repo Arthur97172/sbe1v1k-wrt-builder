@@ -546,6 +546,30 @@ grep -q 'hal_fse->metadata = flow->fse_metadata;' "$_hrx" \
 	|| die 4 "0033 未生效：hal_rx.c 里仍有 metadata |= 旧写法"
 logmsg "  FSE_METADATA_ASSIGN_OK ath12k（metadata 赋值，清掉复用槽位残余 VP 位）"
 
+# 0034：ath12k_mac_op_set_mtu 先由 cleanup guard 解引用 ahvif->ah，之后才看
+# vif 类型；VIF 未 attach ar（仍在 setup，或 DUP MAC 被固件拒绝后）时 ah 为
+# NULL，guard 展开成 ldr x0,[x0] 直接 oops。netifd 对每个 netdev 设 MTU 都会
+# 走到 change_mtu → 该 op（现场 Call trace：dev_ifsioc → ieee80211_change_mtu
+# → ath12k_mac_op_set_mtu+0x30，Comm: netifd；panic_on_oops=1 + panic=3 下 3 秒
+# 后重启）。codelinaro 同文件已有该守卫，本地 backports 副本缺失。
+# 断言守卫行在、且位于 ENODEV 检查与 guard 之间。
+_amt="$SRC/buildroot/qca/src/mac80211/wlan-open/backports-6.1-9a0dddfb3/drivers/net/wireless/ath/ath12k/mac.c"
+grep -q 'if (!ahvif->ah)' "$_amt" \
+	|| die 4 "0034 未生效：ath12k set_mtu 缺少 ahvif->ah 空指针守卫"
+# 守卫必须在 guard 之前（否则 ah 仍会被先解引用）。
+_amt_ok=$(awk '
+	/int ath12k_mac_op_set_mtu\(/ { in_fn = 1 }
+	in_fn && /if \(!ahvif->ah\)/ { seen = 1 }
+	in_fn && /guard\(wiphy\)\(ahvif->ah->hw->wiphy\);/ {
+		if (seen) print "yes"
+		exit
+	}
+	in_fn && /^}/ { exit }
+' "$_amt")
+[ "$_amt_ok" = yes ] \
+	|| die 4 "0034 未生效：guard 仍先于空指针守卫解引用 ahvif->ah"
+logmsg "  ATH12K_SET_MTU_NULL_AH_OK ath12k（无 ar 时 set_mtu 返回 -EINVAL，不再解引用 NULL）"
+
 # 0022 去掉 mac80211.sh 里两行无条件 append：disable_iface_during_cac 与
 # athnewind 只有 qcn-app-extns 解析，而镜像用 noextns 变体，hostapd 会把它们
 # 当 unknown configuration item，整份配置 2 errors 后 add_iface 失败，三个

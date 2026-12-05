@@ -211,6 +211,17 @@ br-lan ports 一致，行为不变。静态检查 PASS；真机 NOT TESTED。
 假 10G 环回的驱动问题（`build/kernel-overlay/drivers/net/phy/rtl8261n`），修好后
 连同 helper、两个 hotplug 钩子和 init 服务一起删除。
 
+**24.10 上 MESH apply 自动重启的根因（2026-12-05）。** 在 24.10 镜像里点
+「重新应用 MESH助手设置」会让路由器 3 秒后重启，25.12-6.12/6.18 不会。把
+`panic_on_oops` 置 0 后复现并抓到 oops：apply 的 network reload 阶段，netifd
+给一个尚未 attach ar 的 mesh vif 设 MTU（该 vif 刚被固件以 `DUP MAC` 拒绝），
+`ath12k_mac_op_set_mtu()` 先用 cleanup guard 解引用 `ahvif->ah`（此时为 NULL）
+→ `ldr x0,[x0]`；Call trace 为 `dev_ifsioc → ieee80211_change_mtu →
+ath12k_mac_op_set_mtu+0x30`，`Comm: netifd`。镜像带 `panic_on_oops=1` 与
+`panic=3`，oops 即整机重启。25.12 线用上游 ath12k（没有 `change_mtu` op）所以
+不受影响。`build-fixes/0034` 按 codelinaro 同款写法在 guard 前加
+`if (!ahvif->ah) return -EINVAL;`。静态检查 PASS；真机 NOT TESTED。
+
 注意 sysupgrade 路径：`/etc/config/network` 会被保留，而 `01_network` 早先以
 `[ -e /etc/config/network ] && exit 0` 开头，升级后 SBE 分支整段被跳过，
 board.json 网络段改由 `99-default_network` 写成 `"lan": "eth0"`，端口面板
