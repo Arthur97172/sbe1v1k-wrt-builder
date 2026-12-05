@@ -95,6 +95,7 @@ eMMC `0:ART` 生成 `cal-pci-*.bin`。CI 产物与本机构建一样带厂商固
 │   ├── 0043-luci-version-drop-detached-head.patch           LuCI 版本串去掉 detached HEAD 伪分支
 │   ├── 0044-rtl8261n-reinit-on-resume.patch                 RTL8261N 假环回：suspend 恢复后重跑 config_init（24.10 0032 移植）
 │   ├── 0045-qualcommbe-sbe1v1k-drop-dp2-4-ethernet-aliases.patch  只留 ethernet0 别名：APPSBL 不再把同一 env MAC 注入 dp2–dp4（见「板级 MAC 固定」）
+│   ├── 0048-qualcommbe-qca808x-led-polarity-default.patch   2.5G 口 LED 极性不再被驱动强制 active-high（24.10 0031 移植）
 │   ├── disabled/                                            停用的补丁（不进构建，见其中的 README；当前为空）
 ├── nss/                      QSDK 14.x NSS 接入件（Stage 2.1–2.2，本地实验）
 │   ├── install.sh            把 packages/、源码和 patches/ 装配进构建树

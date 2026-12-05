@@ -1,0 +1,57 @@
+From: SBE1V1K build <noreply@example.invalid>
+Subject: [PATCH] qualcommbe: 2.5G 网口 LED 不再被驱动强制成 active-high
+
+SBE1V1K 的 2.5G 口（eth1，QCA8081 @ mdio 0x1c）两颗 LED 是 active-low；
+qualcommbe 的 qca808x_config_init() 在没人要求极性时无条件置 MMD7
+0x901a BIT(6)，极性反过来后无链路常亮、链路反而变暗。24.10 用
+build-fixes/0031 修过同一个问题；这里把同样的条件判断作为内核补丁加进
+qualcommbe 目标，只在显式要求 active-high 时才写极性位。
+
+设备侧 NOT TESTED。
+
+diff -ruN a/target/linux/qualcommbe/patches-6.18/0516-net-phy-qca808x-led-polarity-default.patch b/target/linux/qualcommbe/patches-6.18/0516-net-phy-qca808x-led-polarity-default.patch
+--- a/target/linux/qualcommbe/patches-6.18/0516-net-phy-qca808x-led-polarity-default.patch	1970-01-01 00:00:00.000000000 +0000
++++ b/target/linux/qualcommbe/patches-6.18/0516-net-phy-qca808x-led-polarity-default.patch	2026-12-05 04:41:16.223278419 +0000
+@@ -0,0 +1,42 @@
++From: SBE1V1K build <noreply@example.invalid>
++Subject: [PATCH] net: phy: qca808x: stop forcing the PHY LED polarity to active-high
++
++qualcommbe builds this driver with CONFIG_QCA808X_PHY=y and the SBE1V1K
++image binds it to the QCA8081 at mdio 0x1c (2.5G port, eth1 / dp2).
++qca808x_config_init() writes BIT(6) of MMD7 0x901a whenever
++led_polarity_mode is still the probe default (-1), i.e. when the DT does
++not ask for active-low.
++
++The 2.5G LEDs on this board are wired active-low (the vendor DTB's
++qcom,port_ledinfo declares active = "low" for both port 5 sources), so
++forcing active-high inverts them: both LEDs stay lit with no cable and
++go dark once the link comes up.  This is the same failure the 24.10 tree
++fixed in build-fixes/0031.
++
++Keep the reset-default polarity unless active-high is requested
++explicitly (led_polarity_mode == 0).  qca808x_led_polarity_set() still
++overrides the polarity at runtime for netdev-trigger users.
++
++Status: 编译与真机均 NOT TESTED（本补丁只改 config_init 的一个判断，
++运行期 led_polarity_set() 路径不变）。
++
++--- a/drivers/net/phy/qcom/qca808x.c
+++++ b/drivers/net/phy/qcom/qca808x.c
++@@ -200,8 +200,15 @@
++ 	struct qca808x_priv *priv = phydev->priv;
++ 	int ret;
++ 
++-	/* Default to LED Active High if active-low not in DT */
++-	if (priv->led_polarity_mode == -1) {
+++	/* Keep the PHY's reset-default LED polarity unless active-high was
+++	 * asked for explicitly.  The SBE1V1K 2.5G port (QCA8081 at mdio 0x1c)
+++	 * is wired active-low; forcing BIT(6) here inverts both LEDs, so they
+++	 * stay lit with no cable and go dark once the link comes up.  This is
+++	 * the failure the 24.10 tree fixed in build-fixes/0031.  The value -1
+++	 * is the probe default ("nobody asked"); 0 means active-high was
+++	 * requested.  qca808x_led_polarity_set() can still override at runtime.
+++	 */
+++	if (priv->led_polarity_mode == 0) {
++ 		ret = phy_set_bits_mmd(phydev, MDIO_MMD_AN,
++ 				       QCA808X_MMD7_LED_POLARITY_CTRL,
++ 				       QCA808X_LED_ACTIVE_HIGH);
