@@ -65,6 +65,17 @@
   25.12-6.12 / 25.12-6.18 三棵树 `package/<pkg>/compile` 均退出 0；`meshassistant`
   BLOCKED（24.10 树 qca-nss-phy、6.12/6.18 树 mac80211 regular 依赖构建失败，
   与本机装配树状态有关，插件内容未参与该步）。镜像未重编、未上机验证。
+- 2026-12-05 真机（meshassistant 2.9.4-r1，6.12 与 6.18 双线）：server 角色下
+  「重新应用 MESH助手设置」不重启、无 oops，bat0 入 `br-lan`，LAN（.235/.244）
+  与 Wi-Fi（.230/.231）客户端保留 DHCP 地址且双向 ping 通，WAN 192.168.10.211
+  与 DNS 正常；两线各做第二次 apply 回归同样 PASS。对比与证据见
+  `docs/MESH-ASSISTANT-APPLY-25.12-2026-12-05.md`。
+- 2026-12-06（用户要求两包，三线）：`corestatus` 1.0.4-r1 → 1.0.5-r1
+  （`5c62f19` → `fb9de61`，tag `v1.0.5`；核心监控重命名）、`meshassistant`
+  2.9.4-r1 → 2.9.5-r1（`7f2e5a4` → `f2dd7d3`；MLO 按无线栈能力门控：没有
+  `mlo` 选项的栈（24.10 shell 脚本）隐藏 MLO 并回落每射频 AP，避免开启 MLO 后
+  2.4G/5G 无接入点；25.12 ucode 栈行为不变）。三线 pin 同一提交。编译与镜像
+  NOT TESTED（本次只改 pin 与文档，结果以 CI 全量构建为准）。
 - 第三方插件授权状态统一记 `LICENSE_REVIEW_REQUIRED`：即使 Makefile 里写了
   `PKG_LICENSE`，也尚未做过随镜像公开分发的法务确认。自维护包按各自
   `PKG_LICENSE` 记录。
@@ -82,10 +93,10 @@
 | 5 | 订阅存储 | luci-app-substore | Arthur97172/luci-app-substore | 2.9.2-r1 | luci-i18n-substore-zh-cn | 未声明 |
 | 6 | 任务计划 | luci-app-tasks | Arthur97172/luci-app-tasks | 1.2.2-r1 | luci-i18n-tasks-zh-cn | GPL-3.0-only |
 | 7 | SmartNetPilot | luci-app-smartnetpilot | Arthur97172/luci-app-smartnetpilot | 1.2.8-r1 | luci-i18n-smartnetpilot-zh-cn | GPL-3.0-only |
-| 8 | 核心状态 | luci-app-corestatus | Arthur97172/luci-app-corestatus | 1.0.4-r1 | luci-i18n-corestatus-zh-cn | GPL-3.0-only |
+| 8 | 核心状态 | luci-app-corestatus | Arthur97172/luci-app-corestatus | 1.0.5-r1 | luci-i18n-corestatus-zh-cn | GPL-3.0-only |
 | 9 | OxiDNS | luci-app-oxidns | Arthur97172/luci-app-oxidns | 1.5.8-r1 | luci-i18n-oxidns-zh-cn | GPL-3.0-or-later |
 | 10 | 关机 | luci-app-poweroff | Arthur97172/luci-app-poweroff | 1.0.0-r1 | luci-i18n-poweroff-zh-cn | GPL-3.0-only |
-| 11 | Mesh 助手 | luci-app-meshassistant | Arthur97172/luci-app-meshassistant | 2.9.4-r1 | luci-i18n-meshassistant-zh-cn | GPL-3.0-only |
+| 11 | Mesh 助手 | luci-app-meshassistant | Arthur97172/luci-app-meshassistant | 2.9.5-r1 | luci-i18n-meshassistant-zh-cn | GPL-3.0-only |
 | 12 | TurboACC | luci-app-turboacc | Arthur97172/luci-app-turboacc | 1.3.2-r1 | luci-i18n-turboacc-zh-cn | GPL-3.0-only |
 | 13 | 文件助手 | luci-app-fileassistant | Arthur97172/luci-app-fileassistant | 2.1.0-r1 | luci-i18n-fileassistant-zh-cn | GPL-3.0-only |
 | 14 | PassWall | luci-app-passwall | Openwrt-Passwall/openwrt-passwall | 26.12.1-r1 | luci-i18n-passwall-zh-cn | LICENSE_REVIEW_REQUIRED |
