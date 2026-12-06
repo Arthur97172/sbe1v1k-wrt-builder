@@ -193,6 +193,10 @@ sudo ./flash-sbe1v1k.sh
 
 指纹核对通过后，脚本会询问是否**清空 overlay 并恢复出厂设置**：
 
+> **状态：已真机验证**（v1.2.0，2026-12-06）：在 SBE1V1K 上实际执行恢复出厂
+> 成功，`firstboot -y` 与 `/dev/mmcblk0p42` 格式化均正常工作，重启后设备处于
+> 出厂默认配置。
+
 - 这一步额外在设备上执行 `firstboot -y` 并重启，清掉 eMMC 上残留的 overlay
   （包括 24.10 系尾部 overlay 这类 `-n` 清不到的数据）；
 - 执行 `firstboot -y` 之前，先对数据分区 `/dev/mmcblk0p42` 执行
