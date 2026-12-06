@@ -408,7 +408,7 @@ fwmark 冲突等），`passwall-packages` 分支头前进到 `f28b7754`（只动
 | `luci-app-smartnetpilot` | `luci-app-smartnetpilot` | `486f8b8e212bfe39538c5eeb9a50b0cd982bf72d` | 2026-12-05T10:04:24Z | `fix: order the radio tabs by radio name`（tag `1.2.8-r1`） | GPL-3.0-only（`LICENSE`） | 860 KB |
 | `luci-app-corestatus` | `luci-app-corestatus` | `fb9de6159b0a31c052800c5b99fa830f039ff7c6` | 2026-12-06T01:01:05Z | `Merge branch 'rename-core-monitoring'`（tag `v1.0.5`，`PKG_VERSION 1.0.5`） | GPL-3.0-only（`LICENSE`；Makefile `PKG_LICENSE` 同） | 484 KB |
 | `luci-app-oxidns` | `luci-app-oxidns` | `d98211bc4dbd6cacabda714461dc0dc96424db3e` | 2026-11-28T02:09:07Z | `fix(config): keep inline alert boxes inside the section card`（tag `v1.5.8`，`PKG_VERSION 1.5.8`） | GPL-3.0-or-later（`LICENSE`） | 1.2 MB |
-| `luci-app-meshassistant` | `luci-app-meshassistant` | `f2dd7d3fb3245db8c7031455f8e75d6f60b45d14` | 2026-12-06T01:23:29Z | `修复 24.10 开启 MLO 后 2.4G/5G 无线没有接入点`（tag `2.9.5-r1`） | GPL-3.0-only（`LICENSE`） | 1.1 MB |
+| `luci-app-meshassistant` | `luci-app-meshassistant` | `c180ce0e70bc00f52d31fe529bcf0ceeccb300b4` | 2026-12-06T06:12:58Z | `修复 24.10 运行日志空白并在应用后重建占位 BSSID`（tag `2.9.6-r1`） | GPL-3.0-only（`LICENSE`） | 1.1 MB |
 | `luci-app-fileassistant` | `luci-app-fileassistant` | `f06c60e464e71583b3b0e221703e147c647bee30` | 2026-11-28T09:55:39Z | `Queue dropped installers and release 2.1.0-r1`（tag `2.1.0-r1`） | GPL-3.0-only（`LICENSE`；`PKG_LICENSE` 同） | 684 KB |
 | `luci-app-turboacc` | `luci-app-turboacc` | `d10cc9337a2a04dcdadd42ceac04aa272c780454` | 2026-11-19T11:32:51Z | `Release 1.3.2-r1`（tag `1.3.2-r1`） | GPL-3.0-only（`LICENSE`；`PKG_LICENSE` 同） | 340 KB |
 
@@ -626,7 +626,7 @@ commit”。标记行本身不要删改，否则脚本会报错退出。
 | `apps/luci-app-fcc` | `bbedf062ecd5f4795674fd9ba8c1e9a7ac555b55` | 1.2.4-r1（tag；PKG_VERSION 1.2.4） |
 | `apps/luci-app-fileassistant` | `f06c60e464e71583b3b0e221703e147c647bee30` | 2.1.0-r1（tag；ucode 后端，+ucode +ucode-mod-fs；GPL-3.0-only） |
 | `apps/luci-app-ledfancontrol` | `9dd7650369639b5fa37747765e3de18916265525` | 1.2.0-r1（tag；PKG_VERSION 1.2.0；2026-11-29 刷新） |
-| `apps/luci-app-meshassistant` | `f2dd7d3fb3245db8c7031455f8e75d6f60b45d14` | 2.9.5-r1（tag；MLO 按无线栈能力门控：24.10 shell 栈无 mlo 选项时回落每射频 AP，修 2.4G/5G 无接入点；含 2.9.4 的 bat0 补回与 eth0 外部口回程；依赖 routing feed 的 batctl/kmod-batman-adv；2026-12-06 刷新） |
+| `apps/luci-app-meshassistant` | `c180ce0e70bc00f52d31fe529bcf0ceeccb300b4` | 2.9.6-r1（tag；运行日志改走脚本 log 动作读末尾 64 KiB，修 24.10 rpcd 1 MiB 上限导致的空白/Unsupported；应用后重建仍在 ath12k 占位 BSSID 的 AP；含 2.9.5 的 MLO 能力门控与 2.9.4 的 bat0 补回；2026-12-06 刷新） |
 | `apps/luci-app-nssecm` | `59e6bfcfd791dda1f032ae1148cbaec71bf5c7e5` | 1.1.0-r1（tag；卸载时清 ECM 配置并登出） |
 | `apps/luci-app-online-upgrade` | `e5ed692b61710edcdf034e2f3aea7af275ab6b39` | 1.1.6-r1（tag；PKG_VERSION 1.1.6；2026-11-29 刷新） |
 | `apps/luci-app-oxidns` | `d98211bc4dbd6cacabda714461dc0dc96424db3e` | v1.5.8（tag；PKG_VERSION 1.5.8；内联提示框收在分区内；2026-11-28 刷新） |
