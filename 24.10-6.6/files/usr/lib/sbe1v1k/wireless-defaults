@@ -591,6 +591,16 @@ if ! is_supported_board; then
 	exit 0
 fi
 
+# Invoked by the /usr/share/ucitrack/wireless-defaults.json trigger on every
+# `commit wireless` (for example after a plugin creates new wifi-iface
+# sections): run the idempotent repairs only.  Never fall through to the
+# first-boot policy here, otherwise a config change on a running system would
+# rewrite the operator's SSIDs with the factory defaults.
+REPAIR_ONLY=0
+case "${1:-}" in
+	--repair-only) REPAIR_ONLY=1 ;;
+esac
+
 # Runs before the marker check: a band lost to a LuCI radio-dialog save, a
 # placeholder Wi-Fi MAC, or a 6 GHz band the firmware cannot serve must be
 # repaired even on an installation whose policy was applied long ago.
@@ -618,6 +628,8 @@ if [ "$WIRELESS_CHANGED" -eq 1 ]; then
 		ubus call network reload >/dev/null 2>&1 || true
 	fi
 fi
+
+[ "$REPAIR_ONLY" -eq 0 ] || exit 0
 
 if [ "$(get_uci_value "$MARKER")" = "1" ]; then
 	exit 0

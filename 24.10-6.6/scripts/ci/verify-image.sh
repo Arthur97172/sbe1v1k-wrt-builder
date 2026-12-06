@@ -167,6 +167,7 @@ check_overlay etc/banner
 check_overlay etc/uci-defaults/99-wireless-defaults
 check_overlay etc/init.d/wireless-defaults
 check_overlay usr/lib/sbe1v1k/wireless-defaults
+check_overlay usr/share/ucitrack/wireless-defaults.json
 check_overlay etc/init.d/ethernet-macs
 check_overlay usr/lib/sbe1v1k/ethernet-macs
 
@@ -207,6 +208,25 @@ elif [ -e "$RCD" ]; then
 else
 	bad "缺少 /etc/rc.d/S95wireless-defaults（开机不执行）"
 fi
+
+# 配置变更触发：ucitrack 里的 config.change 条目让 /etc/init.d/wireless-defaults
+# 在每次 `uci commit wireless` 后跑 --repair-only；缺了它，插件新建的
+# wifi-iface 会带着 ath12k 占位 MAC 直到下次重启。
+TRIGGER="$ROOTFS/usr/share/ucitrack/wireless-defaults.json"
+if [ -f "$TRIGGER" ]; then
+	grep -q '"config"[[:space:]]*:[[:space:]]*"wireless"' "$TRIGGER" \
+		&& ok "ucitrack 触发器监听 wireless 配置变更" \
+		|| bad "ucitrack 触发器未监听 wireless"
+	grep -q '"init"[[:space:]]*:[[:space:]]*"wireless-defaults"' "$TRIGGER" \
+		&& ok "ucitrack 触发器调用 wireless-defaults" \
+		|| bad "ucitrack 触发器未调用 wireless-defaults"
+else
+	bad "缺少 /usr/share/ucitrack/wireless-defaults.json（配置变更后不会自愈 MAC）"
+fi
+
+grep -q '^reload()' "$ROOTFS/etc/init.d/wireless-defaults" \
+	&& ok "wireless-defaults 提供 reload()（repair-only）" \
+	|| bad "wireless-defaults 缺少 reload()"
 
 # 首启入口：uci-defaults 只在首启运行，文件在首启成功后才被删除，
 # 因此镜像里必须存在（它就是首启那一份）。

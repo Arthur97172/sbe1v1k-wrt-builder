@@ -10,3 +10,11 @@ START=95
 start() {
 	/usr/lib/sbe1v1k/wireless-defaults
 }
+
+# 由 /usr/share/ucitrack/wireless-defaults.json 在每次 `uci commit wireless`
+# 后触发（procd 的 config.change）。只跑可重复执行的自愈部分（补 band、
+# 补 band iface 的 macaddr、复查 6 GHz 可用性），不跑首启策略，避免插件
+# 新建 wifi-iface 时占位 MAC（00:03:7f:12:34:56）重复导致 5G/6G 起不来。
+reload() {
+	/usr/lib/sbe1v1k/wireless-defaults --repair-only
+}
