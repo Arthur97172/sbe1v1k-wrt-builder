@@ -690,6 +690,7 @@ function Main {
         Step "可选：清空 overlay 并恢复出厂设置"
         Info "sysupgrade -n 已经不保留旧配置；这一步额外执行 firstboot -y，"
         Info "清空设备上的 overlay 分区（含历史镜像遗留在 eMMC 尾部的数据），"
+        Info "并把数据分区 /dev/mmcblk0p42 重新格式化（umount + mkfs.f2fs -f -t 0），"
         Info "让设备从出厂默认配置重新初始化。"
         Info "不执行这一步也不影响刷机结果。"
         if (Confirm-Action "现在执行恢复出厂设置？") {

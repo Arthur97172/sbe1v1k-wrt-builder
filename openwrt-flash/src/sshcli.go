@@ -377,6 +377,23 @@ func runFactoryReset(args []string) {
 		logf("警告：标记文件写入失败；恢复出厂仍会执行，但之后无法自动证明 overlay 已清空")
 	}
 
+	logf("格式化数据分区 /dev/mmcblk0p42（umount + mkfs.f2fs -f -t 0）")
+	out, err = runCommand(c, "umount /dev/mmcblk0p42 2>/dev/null; mkfs.f2fs -f -t 0 /dev/mmcblk0p42; echo MKFS_RC=$?", 180*time.Second)
+	if txt := strings.TrimSpace(out); txt != "" {
+		for _, line := range strings.Split(txt, "\n") {
+			fmt.Printf("  | %s\n", line)
+		}
+	}
+	mkfsRC := ""
+	for _, line := range strings.Split(out, "\n") {
+		if strings.HasPrefix(line, "MKFS_RC=") {
+			mkfsRC = strings.TrimPrefix(line, "MKFS_RC=")
+		}
+	}
+	if mkfsRC != "0" {
+		logf("警告：数据分区格式化失败（mkfs.f2fs 退出码 %q），继续执行恢复出厂", mkfsRC)
+	}
+
 	logf("执行 firstboot -y（清空 overlay，恢复出厂配置）")
 	out, err = runCommand(c, "firstboot -y; echo FIRSTBOOT_RC=$?", 180*time.Second)
 	if txt := strings.TrimSpace(out); txt != "" {

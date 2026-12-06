@@ -9,7 +9,8 @@
 //	            给了 --marker 时还要求该标记文件已消失（overlay 确实被清空）。
 //	push        上传 sysupgrade 镜像到设备 /tmp，并在设备端做 sha256 比对。
 //	sysupgrade  在设备上执行 sysupgrade -F -n，等待会话被重启打断。
-//	factoryreset 在设备上写标记 → firstboot -y → 重启，供恢复出厂后核对。
+//	factoryreset 在设备上写标记 → 格式化数据分区 /dev/mmcblk0p42 → firstboot -y
+//	            → 重启，供恢复出厂后核对。
 //
 // 运行时不访问互联网；只与直连设备交换 DHCP/TFTP/SSH 流量。
 package main
@@ -20,7 +21,7 @@ import (
 	"time"
 )
 
-const toolVersion = "1.1.3"
+const toolVersion = "1.2.0"
 
 func logf(format string, a ...any) {
 	fmt.Printf("[%s] ", time.Now().Format("15:04:05"))

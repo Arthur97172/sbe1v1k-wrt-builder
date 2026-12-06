@@ -195,6 +195,10 @@ sudo ./flash-sbe1v1k.sh
 
 - 这一步额外在设备上执行 `firstboot -y` 并重启，清掉 eMMC 上残留的 overlay
   （包括 24.10 系尾部 overlay 这类 `-n` 清不到的数据）；
+- 执行 `firstboot -y` 之前，先对数据分区 `/dev/mmcblk0p42` 执行
+  `umount /dev/mmcblk0p42 2>/dev/null` 与 `mkfs.f2fs -f -t 0 /dev/mmcblk0p42`，
+  把 `user_data` 里的旧文件一并清掉；分区不存在或格式化失败时只告警，
+  恢复出厂流程继续（overlay 仍会被清空）；
 - 执行前工具会在 `/overlay` 写一个标记文件，重启后核对它确实消失，才报告
   「overlay 已清空」；标记写入失败时会如实说明「未能自动验证」；
 - **不执行、或执行不成功，都不影响刷机结果**——刷机是否成功以上一步的指纹
@@ -217,6 +221,7 @@ sudo ./flash-sbe1v1k.sh
 | 输入新管理地址后仍然等不到 | 网线不在新固件的 LAN 口上；确认地址拼写；换到 10G 口或 1G LAN 口再试 |
 | 刷完发现旧配置/旧文件还在 | `-n` 清不到 24.10 的尾部 overlay（见第一节末尾说明）；用脚本的「恢复出厂」选项，或 SSH 上去 `firstboot -y && reboot` |
 | 恢复出厂步骤报「未能自动验证」 | 标记文件没能写到 `/overlay`（overlay 只读或未挂载）；`firstboot -y` 本身已执行，重启后手工确认即可，不影响刷机结果 |
+| 恢复出厂日志出现「数据分区格式化失败」 | 设备上没有 `/dev/mmcblk0p42`，或镜像里缺少 `mkfs.f2fs`；`firstboot -y` 仍会清空 overlay，恢复出厂继续，可核对分区号后手工格式化该分区 |
 | 执行 `firstboot -y` 后 SSH 握手被重置 | 正常现象：dropbear 主机密钥被清，重启后自动重新生成 |
 | Windows 启动 TFTP 报 "The requested address is not valid in its context" | 旧版（≤1.0.2）在地址尚未于网卡生效时就绑定；v1.0.3 起会自动等待并重试，请使用最新 zip |
 | 恢复模式进不去 | 断电，按住 Reset 再上电，保持 12 秒以上再松手 |
