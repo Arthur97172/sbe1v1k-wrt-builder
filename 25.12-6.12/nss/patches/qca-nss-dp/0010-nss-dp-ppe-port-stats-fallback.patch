@@ -1,0 +1,136 @@
+From: SBE1V1K build <noreply@example.invalid>
+Subject: [PATCH] nss-dp: fall back to PPE port counters when the GMAC MIB is dead
+
+On the ipq95xx board the GMAC of the WAN port (QCA8081, SGMII-PLUS /
+2500BASE-X) reports every GMAC MIB counter as zero while the link is
+up, even though MIB_EN is programmed (the MIB block is enabled from
+qca_switch_init and the periodic MIB task keeps refreshing the shadow -
+with zeros). The rtnl statistics, and with them the WAN
+"received/transmitted" counters in LuCI, stay at 0 B at 2.5G and only
+start working again after the upstream is moved to a 1G port (plain
+SGMII).
+
+The PPE keeps exact per-port counters for all traffic through the
+port, including NSS-offloaded flows: PORT_RX_CNT_TBL and
+PORT_TX_COUNTER_TBL, read through fal_port_cnt_get(). They are known
+to keep counting in the broken state (ssdk_sh packet_counter shows RX
+and TX on port 5 while the MAC MIB reads back zero).
+
+Use those counters as a fallback: when the MAC statistics path reports
+no traffic at all, read the PPORT counters and report rollover-safe
+accumulated deltas (32-bit packet / 40-bit byte counters) through the
+rtnl statistics. The MAC MIB stays the primary source, so behaviour
+on healthy ports (1G WAN, LAN ports) is unchanged.
+
+Signed-off-by: SBE1V1K build <noreply@example.invalid>
+---
+--- a/include/nss_dp_dev.h	2026-12-07 12:49:15.062208379 +0000
++++ b/include/nss_dp_dev.h	2026-12-07 12:52:25.152524444 +0000
+@@ -357,6 +357,23 @@
+ #endif
+ 
+ 	uint32_t fixed_link_speed;	/* Fixed link speed for the port connected to the switch */
++
++	/*
++	 * Rollover-safe accumulator for the PPE physical-port counters used
++	 * as the statistics fallback in nss_dp_get_stats64().
++	 */
++	struct {
++		spinlock_t lock;
++		uint32_t rx_pkt_prev;
++		uint64_t rx_byte_prev;
++		uint32_t tx_pkt_prev;
++		uint64_t tx_byte_prev;
++		uint64_t rx_packets;
++		uint64_t rx_bytes;
++		uint64_t tx_packets;
++		uint64_t tx_bytes;
++	} ppe_stats;
++
+ #ifdef NSS_DP_PON_SUPPORT
+ 	bool gem_port;			/* PON Port Type */
+ #endif
+--- a/nss_dp_main.c	2026-12-07 12:49:15.034717059 +0000
++++ b/nss_dp_main.c	2026-12-07 12:56:34.862754425 +0000
+@@ -22,9 +22,7 @@
+ #include <fal/fal_vsi.h>
+ #include <ref/ref_vsi.h>
+ #endif
+-#if defined(NSS_DP_EDMA_I2C_BUS_ENABLE)
+ #include <fal/fal_port_ctrl.h>
+-#endif
+ #include <net/switchdev.h>
+ #if (LINUX_VERSION_CODE > KERNEL_VERSION(6, 6, 0))
+ #include <net/netdev_rx_queue.h>
+@@ -41,6 +39,8 @@
+ #endif
+ #define JUMBO_MRU_3K 3072
+ #define NSS_DP_CAPWAP_VP_RX_CORE_INVALID 0XFFFF
++/* PPE per-port byte counters are 40 bits wide */
++#define NSS_DP_PPE_CNT_BYTE_MASK	0xFFFFFFFFFFULL
+ 
+ extern char *saved_command_line;
+ 
+@@ -457,6 +457,54 @@
+ 	 * Get the GMAC MIB statistics
+ 	 */
+ 	dp_priv->gmac_hal_ops->getndostats(dp_priv->gmac_hal_ctx, stats);
++
++	/*
++	 * WAR: the GMAC MIB block of the QCA8081 GMAC (WAN) port reads back
++	 * as all zero while the link runs in SGMII-PLUS (2500BASE-X) mode,
++	 * even though MIB_EN is set. The rtnl statistics - and therefore the
++	 * WAN counters in LuCI - then stay at 0 B although the port keeps
++	 * forwarding. When the MAC path reports no traffic at all, fall back
++	 * to the PPE per-port counters, which count every frame through the
++	 * port, including NSS-offloaded flows.
++	 *
++	 * The PPORT counters are 32-bit (packets) and 40-bit (bytes), so
++	 * accumulate rollover-safe deltas instead of copying the raw values.
++	 * The first call seeds the accumulator with everything counted since
++	 * boot, which is what the rtnl statistics are expected to report.
++	 */
++	if (stats->rx_bytes == 0 && stats->tx_bytes == 0) {
++		fal_port_cnt_t port_cnt;
++		unsigned long flags;
++
++		memset(&port_cnt, 0, sizeof(port_cnt));
++		if (fal_port_cnt_get(NSS_DP_ACL_DEV_ID, dp_priv->macid,
++					&port_cnt) == SW_OK) {
++			spin_lock_irqsave(&dp_priv->ppe_stats.lock, flags);
++			dp_priv->ppe_stats.rx_packets +=
++				(uint32_t)(port_cnt.rx_pkt_cnt -
++					   dp_priv->ppe_stats.rx_pkt_prev);
++			dp_priv->ppe_stats.rx_bytes +=
++				(port_cnt.rx_byte_cnt -
++				 dp_priv->ppe_stats.rx_byte_prev) &
++				NSS_DP_PPE_CNT_BYTE_MASK;
++			dp_priv->ppe_stats.tx_packets +=
++				(uint32_t)(port_cnt.tx_pkt_cnt -
++					   dp_priv->ppe_stats.tx_pkt_prev);
++			dp_priv->ppe_stats.tx_bytes +=
++				(port_cnt.tx_byte_cnt -
++				 dp_priv->ppe_stats.tx_byte_prev) &
++				NSS_DP_PPE_CNT_BYTE_MASK;
++			dp_priv->ppe_stats.rx_pkt_prev = port_cnt.rx_pkt_cnt;
++			dp_priv->ppe_stats.rx_byte_prev = port_cnt.rx_byte_cnt;
++			dp_priv->ppe_stats.tx_pkt_prev = port_cnt.tx_pkt_cnt;
++			dp_priv->ppe_stats.tx_byte_prev = port_cnt.tx_byte_cnt;
++			stats->rx_packets = dp_priv->ppe_stats.rx_packets;
++			stats->rx_bytes = dp_priv->ppe_stats.rx_bytes;
++			stats->tx_packets = dp_priv->ppe_stats.tx_packets;
++			stats->tx_bytes = dp_priv->ppe_stats.tx_bytes;
++			spin_unlock_irqrestore(&dp_priv->ppe_stats.lock, flags);
++		}
++	}
+ }
+ #endif
+ 
+@@ -1147,6 +1195,7 @@
+ 
+ 	dp_priv = netdev_priv(netdev);
+ 	memset((void *)dp_priv, 0, sizeof(struct nss_dp_dev));
++	spin_lock_init(&dp_priv->ppe_stats.lock);
+ 
+ 	dp_priv->pdev = pdev;
+ 	dp_priv->netdev = netdev;

@@ -1,0 +1,61 @@
+From: SBE1V1K build <noreply@example.invalid>
+Subject: [PATCH] hppe/portctrl: re-check interface mode on every poll while link is up
+
+On the SBE1V1K, eth1 (SSDK port 5, QCA8081, 2.5G capable) comes up with the
+PHY linked at 2500BASE-X while the uniphy1 SerDes stays in plain SGMII
+(1G).  The MAC and PHY speeds then disagree, the port lights the carrier
+but passes zero frames, and DHCP never completes.  A manual
+`ip link set eth1 down/up` fixes it because the link transition makes
+qca_hppe_mac_sw_sync_task() run adpt_hppe_phy_interface_mode_switch().
+
+That switch is only evaluated inside the UP->DOWN and DOWN->UP branches of
+the one-second polling task.  At cold boot the PHY first establishes the
+link in the MAC's eyes as SGMII and renegotiates to 2500BASE-X afterwards;
+if that transition is not sampled (1 s poll), the link stays UP forever
+with a mismatched SerDes and nothing re-validates the interface mode.
+The phylink hooks cannot help here: ssdk_phylink_mac_config() is a debug
+stub and ssdk_pcs_config() only records the link state.
+
+Re-run the same check on every poll while the link is up.  It is
+idempotent: adpt_hppe_port_interface_mode_switch() compares the port mode
+derived from the global mac mode against the mode reported by the phydev
+(hsl_port_phydev_interface_mode_status_get()), and
+_adpt_hppe_port_interface_mode_apply() stores the aligned global mac mode.
+hsl_uniphy_mode_to_port_mode() maps the stored wrapper mode back to the
+same port mode, so once aligned old == new and no hardware access happens.
+When they differ, the existing set/apply path runs exactly as it does on a
+link transition.
+
+Evaluated only for link-up ports, so the down path still falls back via
+the existing edge branches.  1G upstream (SGMII), the QSGMII LAN ports and
+the usxgmii 10G port all round-trip to the same port mode and remain
+no-ops here.
+
+--- a/src/adpt/hppe/adpt_hppe_portctrl.c
++++ b/src/adpt/hppe/adpt_hppe_portctrl.c
+@@ -4619,6 +4619,25 @@
+ 					port_id, rv);
+ 			continue;
+ 		}
++		/*
++		 * Re-check the MAC/SerDes interface mode against the PHY's
++		 * current interface on every poll while the link is up.  The
++		 * uniphy may come out of reset in the DT default mode (e.g.
++		 * plain SGMII) while the PHY later renegotiates to another
++		 * mode (e.g. 2500BASE-X) without a link transition that the
++		 * edge-triggered checks below would observe, leaving the MAC
++		 * and PHY speeds mismatched and the port unable to pass
++		 * frames.  This check is idempotent: interface_mode_switch()
++		 * only touches the hardware when the reported port mode
++		 * differs from the current one.
++		 */
++		if (phy_status.link_status == PORT_LINK_UP) {
++			rv = adpt_hppe_phy_interface_mode_switch(priv->device_id,
++					port_id);
++			if (rv)
++				SSDK_DEBUG("port %d interface mode check failed\n",
++						port_id);
++		}
+ 		link_changed = A_FALSE;
+ 		SSDK_DEBUG("polling task external phy %d link status is %d and speed is %d\n",
+ 				port_id, phy_status.link_status, phy_status.speed);

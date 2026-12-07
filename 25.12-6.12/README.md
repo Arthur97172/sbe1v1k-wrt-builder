@@ -1373,6 +1373,62 @@ return，port5 也被忽略。于是 SGMII adapter 在「同速率轻量重连�
 风险：每个 PHY 口 netdev 起或真实 re-link 多一次约 20 ms 的 adapter 软复位；
 角色切换本身伴随网络重配，影响可接受。仅 25.12 需要，不移植 24.10。
 
+### 2026-12-06：eth1 接上游 10G 口冷启动模式锁死——轮询内重评估接口模式（0015）
+
+上游 Spectrum 网关的 10G 口接 eth1 冷启动时，PHY 已协商 2500 Mb/s，但 SSDK
+的 uniphy1 停在普通 SGMII，MAC/PHY 速率错配、零帧、不 DHCP；接千兆口正常。
+根因：`qca_hppe_mac_sw_sync_task()` 每 1 s 轮询，但
+`adpt_hppe_phy_interface_mode_switch()` 只在 UP→DOWN / DOWN→UP 边沿调用；
+PHY 先按 SGMII 建链再升 2500 的那次边沿可能被采样漏掉，之后链路恒 UP，
+再没有代码重新核对模式。`ssdk_phylink_mac_config()`/`ssdk_pcs_config()` 是
+存根，phylink 也不会修硬件（6.18 靠主线 `ipq_pcs_config()` 真写寄存器）。
+
+0015 在轮询取到 link UP 之后、边沿判断之前，对该 PHY 口幂等调用一次
+`adpt_hppe_phy_interface_mode_switch()`：模式一致时纯比较、不动硬件；只有
+真正不一致才走 apply，且只重新编程变化的 uniphy 实例。
+
+**改动**：`nss/patches/qca-ssdk/0015-poll-interface-mode-while-link-up.patch`
+（编号跳过已删除的 0014）。
+
+**验证**：
+
+| 检查点 | 状态 |
+|---|---|
+| 补丁在 0001–0013 之后按序应用 | PASS |
+| 本机 `package/qca-ssdk/clean` 后重编 | PASS（无新增告警） |
+| 真机冷启动，上游 10G 口（`sbe1v1k-25.12-ee524092`，2026-12-07） | PASS：直接 `SGMII PLUS` + 2500 + DHCP `192.168.10.226`，ping 0–5% 丢；多次冷启动稳定；`set parent fail` 计数 10 s 内不增长 |
+| 真机回归，上游千兆口（同一镜像，2026-12-07 晚） | PASS：链路 1Gbps、模式回 `SGMII`、DHCP 地址与默认路由保持，0015 无动作 |
+
+### 2026-12-07：2.5G 下 WAN 统计显示 0 B——回退到 PPE 端口计数（0010）
+
+2.5G（SGMII PLUS）模式下 LuCI 的 WAN「接收/发送」恒为 0 B，而
+`ethtool -S eth1` 的 NSS/DMA 计数正常。根因：rtnl 统计走
+`nss_dp_get_stats64 → qcom_get_netdev_stats → fal_mib_counter_get`，即 SSDK
+的 GMAC MIB；该 GMAC 在 SGMII PLUS 模式下所有 MIB 计数器读回恒 0（MIB_EN
+确有使能），切到 1G（SGMII）后恢复。
+
+0010 在 `nss_dp_get_stats64()` 里加回退：MAC 统计路径报告的 rx/tx 字节都为
+0 时，改读 PPE 每端口计数（`fal_port_cnt_get`，PORT_RX_CNT_TBL /
+PORT_TX_COUNTER_TBL）。这两组计数器在故障态仍精确累计，且包含 NSS 卸载的
+流量（同一时刻 `ssdk_sh packet_counter` 的 port 5 RX/TX 与
+`VP_TX_DROP_CNT_TBL dropcode 0` 一致）。硬件计数器为 32 位（包）/40 位
+（字节），驱动内做回卷安全的增量累加后再填 rtnl。MAC MIB 仍是主源，1G WAN
+与 LAN 口行为不变。
+
+**改动**：`nss/patches/qca-nss-dp/0010-nss-dp-ppe-port-stats-fallback.patch`。
+
+**验证**：
+
+| 检查点 | 状态 |
+|---|---|
+| 补丁在 0001–0009 之后按序应用到 pristine 源，结果与修改树逐字节相同 | PASS |
+| 本机 `package/qca-nss-dp/clean` 后重编 | PASS（rc=0；`qca-nss-dp.ko` 引用 `fal_port_cnt_get`） |
+| 本机整机编译（`world`，2026-12-07，rc=0） | PASS（`sbe1v1k-squashfs-sysupgrade.bin` 81 MiB） |
+| 真机：上游 10G 口（2.5G/SGMII PLUS），刷入含 0010 的镜像 | PASS（2026-12-07 用户手工验证：WAN 口识别正常，LuCI 流量显示正常） |
+| 真机回归：上游千兆口，计数与改动前一致（仍走 MIB） | NOT TESTED（未单独复测；MIB 主路径未改动，回退仅在 rx/tx 字节同为 0 时触发） |
+
+设计/取证文档：`docs/WAN_2P5G_BOOT_MODE_LATCH-2026-12-06.md`。
+
 ## 注意
 
 - `files/` 由 `include/image.mk` 原样复制进 rootfs，**不经过** `VERSION_SED_SCRIPT`，
