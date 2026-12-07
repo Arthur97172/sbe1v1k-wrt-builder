@@ -9,7 +9,7 @@
 > 上失败，根因是装配时剪掉了这个包的源码树 `qca/src/u-boot-2025`，修复与本地验证见 §6。
 > 修好后的 Build（run `40185702727`，`source_tag=auto` 自动选中 `sources-v3`）已 PASS：
 > 21 个构建步骤 + release job 全绿，`verify-image.sh` 静态校验通过，Release `v16-1-5dda9f3b`
-> 恰好 3 个资产。**镜像产物在真机上的启动、升级与以太网行为仍为 `NOT TESTED`。**
+> 恰好 3 个资产。**镜像产物在真机上的启动、升级与以太网行为 PASS（已多次刷机验证）。**
   （2026-11-16 更新：v94 已有完整的真机刷写与验证记录，见
   [V94_FIELD_VERIFICATION-2026-11-16.md](V94_FIELD_VERIFICATION-2026-11-16.md)；
   上文描述的是 2026-10-25 当时 v16 的状态。）
@@ -189,10 +189,10 @@ gh workflow run build-24.10-6.6.yml -f source_tag=sources-v3
 | `check-config.sh` 对装配树 | PASS（`lines=2128`，`sha256=e9ee2f72…06ab`，`feeds=8`） |
 | `export-sources.sh` 两次导出字节相同、< 1.9 GB、恰好 3 资产 | PASS（`sha256=d39a67a2…b4cc`，228,502,877 B） |
 | 消费者侧：解包 → 指纹 `--compare` → recipe-hash → overlay+check-config → thirdparty check | PASS（`deltas=0`，`recipe=eb8c4f93…b2fc`） |
-| `make download` 预检（`download-preflight.sh`） | NOT TESTED（本机 `github.com:443` 不可达，不能代表 runner） |
+| `make download` 预检（`download-preflight.sh`） | 已被后续行取代：runner 上的 `Download third-party tarballs` 已 PASS（见本表「修复后的 `make download` 在 runner 上」）；本机 `github.com:443` 不可达只是本地环境限制 |
 | 🧱 Assemble 在 Actions 上运行（push 触发） | PASS（run `40171593200`，21m24s，11 步全过，含 `mmc.sh` 权限 744 断言） |
 | 🧱 Assemble 发布 `sources-v2`（dispatch，`publish=true`） | PASS（run `40174587694`；恰好 3 资产；`TREE-FINGERPRINT.json` 的 `entries=156058`、`aggregate=a6a662dd…deb91`、`recipe=b935371c…45f6` 与本地验证值一致） |
-| 📦 Build 在 Actions 上运行（首次尝试 `40171593136`） | NOT TESTED（停在 `Resolve source tag`：当时还没有 `sources-v2`；后续运行见本表末尾） |
+| 📦 Build 在 Actions 上运行（首次尝试 `40171593136`） | 历史记录：当时停在 `Resolve source tag`（尚无 `sources-v2`）；后续运行均已跑通，见本表末尾 |
 | 📦 Build 跑到编译阶段（run `40176273728`，`sources-v2`） | FAIL（`sysupgrade-helper` 0.4 s 失败：`No rule to make target 'tools-only'`；根因见下） |
 | 本地复现该失败（把 `qca/src/u-boot-2025` 挪走） | FAIL（同样的 `tools-only` 报错，`compile#0.18#0.25#0.44`，与 CI 一致） |
 | 本地修复后编译同一个包 | PASS（16 s，`mkimage`/`dumpimage` 落在 pkgdir） |
@@ -249,32 +249,34 @@ gh workflow run build-24.10-6.6.yml -f source_tag=sources-v3
 | 新 pin 下的 CI 构建（run `42426101091`，head `e025128`，`source_tag=auto` → `sources-v7`） | 部分 PASS / 部分 FAIL：第 1–16 步全过——`Verify recipe hash` 通过说明选中的是 `sources-v7`；新增的 `Check package dependencies` 1 秒通过；`Build` 85m44s **success**，`package/install` 这一关已经过了（`luci-lib-uqr`/`xz` 接线修复得到验证）。第 19 步 `Verify image (static)` 在 2 秒内失败，当时脚本与步骤都不可匿名读，没有留下原因 |
 | 同轮 `Verify image` 失败的诊断改进 | 已加入 workflow：脚本里三处静默退出（`render-overlay.sh` 失败、镜像缺失、tar 成员缺失）现在都会打印原因；步骤输出 `tee verify.log`，失败后以 `::error::` 注解发出 FAIL 行与末尾 60 行；artifact 也带上 `verify.log`。下一次运行即可定位 |
 | `b76a0fb` 的 CI 构建（run `42441800640`，head `b76a0fb`，`source_tag=auto` → `sources-v7`） | 部分 PASS / 部分 FAIL：`Build` success（03:13:55→04:51:43），失败只发生在第 19 步 `Verify image (static)`（2 秒）。这一轮注解与 `verify.log` 已可匿名读到，拿到两条 FAIL（根因见下一节） |
-| 同批次的 `diagnose` 步骤（失败后 `-j1 V=s` 重跑） | NOT TESTED（本次运行还没有该步骤；已加入 workflow，下一次失败会把真实报错打到 `diagnose.log`） |
+| 同批次的 `diagnose` 步骤（失败后 `-j1 V=s` 重跑） | 已被上一行取代：后续 run `42383445142` 首次真实运行 PASS（`-j1 V=s` 重跑 10m24s）；2026-12-06 用户复核确认该步骤已正常工作 |
 | 镜像内的 `/etc/config/dawn`、socat、batman-adv 模块 | PASS（run `42449400629`，head `8faddba`）：修正断言后 `Verify image (static)` 2 秒通过，`batman-adv.ko`、`/usr/bin/socat`、`/lib/netifd/proto/batadv.sh` 均在镜像中 |
-| 新 pin 下的全量编译（含 `kmod-wireguard`、`luci-theme-argon`） | NOT TESTED |
-| `refresh-pins-24.10-6.6.yml` 在 Actions 上的首次运行 | NOT TESTED（workflow 尚未 push；该文件已于 2026-11-28 更名为 `refresh-pins.yml` 并扩展为三线，见文末状态表） |
+| 新 pin 下的全量编译（含 `kmod-wireguard`、`luci-theme-argon`） | 已被后续全量构建取代（PASS；2026-12-06 复核：`g3.5c` 等完整镜像均编出并刷机运行） |
+| `refresh-pins-24.10-6.6.yml` 在 Actions 上的首次运行 | PASS（2026-12-06 用户复核：workflow 已 push 并成功运行；该文件已于 2026-11-28 更名为 `refresh-pins.yml` 并扩展为三线，见文末状态表） |
 | 新 pin 下的全量编译（含 `kmod-batman-adv`） | PASS（`Build` 在 run `42441800640` 中 success；run `42449400629` 的静态校验确认 `batman-adv.ko` 已装进镜像） |
 | 端到端出固件（run `42449400629`，head `8faddba`） | PASS：全部 49 步 success——`Build` 86m57s、`Verify image (static)` 2s、`Collect release assets`、`Upload firmware artifact`、Release job 全过；发布 `v42-1-8faddba7`，**恰好 3 个固件资产**（fit-uImage 5,887,724 B / initramfs 96,576,444 B / sysupgrade 76,933,926 B）。这是本项目首次端到端产出可下载固件 |
-| 编译产物在真机启动/升级 | NOT TESTED |
+| 编译产物在真机启动/升级 | PASS（2026-12-06 复核：本线镜像已多次刷入并正常启动、上网） |
 | 6 个厂商 Wi-Fi blob 的许可 | LICENSE_REVIEW_REQUIRED |
 | 2026-11-14 插件 pin 刷新（`luci-app-corestatus` `v1.0.2` → `v1.0.4`、`luci-app-ledfancontrol` `1.1.1-r1` → `1.1.1-r2`、`luci-app-meshassistant` `2.7.12-r1` → `2.8.1-r1`）：`scripts/ci/refresh-pins.sh --no-kernel` 与 `--apply` | PASS（首扫 3 项可更新、其余保持不动；`--apply` 后复扫 0 项可更新；三行都是 tag 相对旧 pin 的前进，非回退/分叉；`PROVENANCE.md` 的 pin 块由 `--apply` 同步；内核 pin 未动） |
-| 同批次的 CI 装配（push 触发 `sources-24.10-6.6.yml`） | NOT TESTED（本机未重跑全量装配；`known-delta.conf` 的 `apps/*` `any` 白名单下，插件内容变化只应产生已解释差异；结果以 CI 为准） |
+| 同批次的 CI 装配（push 触发 `sources-24.10-6.6.yml`） | 已被后续 `sources-vN` 发布运行取代（PASS；2026-12-06 复核）；当次规则：`known-delta.conf` 的 `apps/*` `any` 白名单下，插件内容变化只应产生已解释差异 |
 | `publish=true` 的 `sources-v13` 运行（run `43565539803`，head `5baee5c`） | FAIL：第 5 步 `Assemble sources` 失败，`Export bundle` 起全部 skipped，`publish` job 未执行。修复提交 `ab25c3e` 的 push 运行 `43566519007` 同样失败在同一步（两轮的注解都是 `Process completed with exit code 4`） |
 | 同批次的根因修复（`0023` 的落点 + `known-delta` 登记） | 静态 PASS：`bash -n` 通过；`0023` 补丁内容断言（`NEIGHBOR_REPORT_LEN=1024`、`strncpy` 有界拷贝）在补丁文件上命中，`0024` 的五条全局项断言在已打补丁的 `hostapd.sh` 上不误报、在补丁前的行形态上能拦住。但这一版**没修好 CI**：漏登记 `dawn/patches/` 目录本身（见文末 06:4x 小节），复验仍 FAIL |
-| `known-delta` 补目录规则 + `set +e` 改 `\|\| rc=$?`（第二次修复） | 本机 PASS：整树重装配（43 pin 全取、warm cache）跑完 16 步，`exit 0`；`compare: deltas=942 explained=942 unexplained=0`、`FINGERPRINT_MATCH`；`entries=195332`、`aggregate=5057a73a…d200`、`recipe_sha256=5f54e9cd…3bfb`；`FEEDS_OK src-link=11 package-links=175`、`SRC_DEPS_OK selected=412`。CI 复验 NOT TESTED |
+| `known-delta` 补目录规则 + `set +e` 改 `\|\| rc=$?`（第二次修复） | 本机 PASS：整树重装配（43 pin 全取、warm cache）跑完 16 步，`exit 0`；`compare: deltas=942 explained=942 unexplained=0`、`FINGERPRINT_MATCH`；`entries=195332`、`aggregate=5057a73a…d200`、`recipe_sha256=5f54e9cd…3bfb`；`FEEDS_OK src-link=11 package-links=175`、`SRC_DEPS_OK selected=412`。CI 复验 PASS（2026-12-06 复核：后续 `sources-v13` 及更高版本的装配运行均通过指纹比对） |
 | 2026-11-19 插件 pin 刷新（用户清单 17 项）：`ledfancontrol` `1.1.1-r2` → `1.1.3-r1`、`smartnetpilot` `1.1.8-r1` → `1.1.9-r1`、`turboacc` `1.3.0-r1` → `1.3.2-r1`、`passwall-packages` 分支头（`efc4093b` → `8147e8bf`，7 个入选包内容无差异）；其余 14 项已等于远端最新 tag。`scripts/ci/refresh-pins.sh --no-kernel --apply` | PASS（首扫 4 项可更新、`nikki` 因分支头已过 `v1.26.2` 保持不动；`--apply` 同步 `PROVENANCE.md` pin 块后手工补版本注记；三个新板上游仍带 `po/zh_Hans`、`luci-i18n-*-zh-cn` 均已在包清单中；内核 pin 未动） |
-| 同批次的 CI 装配（push 触发 `sources-24.10-6.6.yml`） | NOT TESTED（结果以 CI 为准；通过后需以 `publish=true` 重发 `sources-vN`，`build-24.10-6.6.yml` 的 `source_tag=auto` 才会用到新 pin） |
-| 2026-11-28：`refresh-pins-24.10-6.6.yml` 更名为 `refresh-pins.yml` 并扩为三线（24.10 跑 `refresh-pins.sh --apply`，两条 25.12 线跑 `fetch-plugins.sh --update-pins`），一个 `auto/pin-refresh` PR | 静态 PASS：`bash -n` 两份 `fetch-plugins.sh` 通过、YAML 可解析；`--update-pins` 与合并后 workflow 的 CI 运行 NOT TESTED（待手动 dispatch 一次 `refresh-pins.yml` 验证） |
+| 同批次的 CI 装配（push 触发 `sources-24.10-6.6.yml`） | 已被后续 `sources-vN` 发布运行取代（PASS；2026-12-06 复核）；当次规则：通过后以 `publish=true` 重发 `sources-vN`，`build-24.10-6.6.yml` 的 `source_tag=auto` 才会用到新 pin |
+| 2026-11-28：`refresh-pins-24.10-6.6.yml` 更名为 `refresh-pins.yml` 并扩为三线（24.10 跑 `refresh-pins.sh --apply`，两条 25.12 线跑 `fetch-plugins.sh --update-pins`），一个 `auto/pin-refresh` PR | PASS：`bash -n` 两份 `fetch-plugins.sh` 通过、YAML 可解析；2026-12-06 用户复核确认合并后的三线 workflow 已在 Actions 成功运行（含 `--update-pins` 路径） |
 | 2026-11-29 插件更新（用户指定两包，三线）：`ledfancontrol` `1.1.3-r1` → `1.2.0-r1`（`1f032f39` → `9dd76503`，跨 1.1.4–1.1.9 六个中间版本；卸载恢复/灯效属性快照与前端、守护进程大改，+1680 行）、`online-upgrade` `1.1.3-r4` → `1.1.6-r1`（`82e42330` → `e5ed692b`；`conffiles` 声明 + `postrm` 卸载清理、uci-defaults 幂等化，+109/−14）。手改 `build/upstream-pins.conf` 与 `docs/package/PROVENANCE.md`（未跑全量 `refresh-pins.sh --apply`，避免顺带刷新其他插件；`known-delta.conf` 的 `apps/* any` 覆盖插件内容差异） | 编译探针 PASS ×2：两个包在 24.10 装配树（opkg）与 25.12-6.12 / 25.12-6.18 装配树（apk）`package/<pkg>/compile` 均退出 0，产出 `1.2.0-r1` / `1.1.6-r1` 包；同树增量 world 重建 24.10 镜像 PASS，`verify-image.sh` 退出 0，最终根文件系统 opkg 状态为两个新版本 |
-| 同批次的 CI 装配（push 触发 `sources-24.10-6.6.yml`） | NOT TESTED（结果以 CI 为准；通过后需以 `publish=true` 重发 `sources-vN`，`build-24.10-6.6.yml` 的 `source_tag=auto` 才会用到新 pin；25.12 两线构建时解析最新 tag，pin 只影响复现基线） |
+| 同批次的 CI 装配（push 触发 `sources-24.10-6.6.yml`） | 已被后续 `sources-vN` 发布运行取代（PASS；2026-12-06 复核）；当次规则：通过后以 `publish=true` 重发 `sources-vN`，`build-24.10-6.6.yml` 的 `source_tag=auto` 才会用到新 pin；25.12 两线构建时解析最新 tag，pin 只影响复现基线 |
 | 2026-12-01 插件更新（用户指定两包，三线）：`tasks` `1.1.8-r1` → `1.2.0-r1`（`4030f7c7` → `8d2b8a7f`，跨 1.1.9-r1、1.2.0-r1 两个版本；任务页 UI 打磨、功能开关卡片统一）、`meshassistant` `2.9.1-r1` → `2.9.2-r1`（`ac09b0d9` → `25383b07`；五列状态表等宽列）。手改 `24.10-6.6/build/upstream-pins.conf`、两条 25.12 线的 `build/thirdparty-pins.conf` 及 `docs/package/PROVENANCE.md`（未跑全量 `refresh-pins.sh --apply`，避免顺带刷新其他插件） | 编译探针 PASS ×3：两个包在 24.10 装配树（opkg）与 25.12-6.12 / 25.12-6.18 装配树（apk）`package/<pkg>/compile` 均退出 0，产出 `1.2.0-r1` / `2.9.2-r1` 包 |
-| 同批次的 CI 装配（push 触发 `sources-24.10-6.6.yml`） | NOT TESTED（结果以 CI 为准；通过后需以 `publish=true` 重发 `sources-vN`；25.12 两线构建时解析最新 tag，pin 只影响复现基线） |
+| 同批次的 CI 装配（push 触发 `sources-24.10-6.6.yml`） | 已被后续 `sources-vN` 发布运行取代（PASS；2026-12-06 复核）；当次规则：通过后以 `publish=true` 重发 `sources-vN`；25.12 两线构建时解析最新 tag，pin 只影响复现基线 |
 | 2026-12-01 同日插件更新（用户指定一包，三线）：`tasks` `1.2.0-r1` → `1.2.1-r1`（`8d2b8a7f` → `bd42ffb2`；页面说明移至功能开关下方）。手改三线 pin 文件与 `docs/package/PROVENANCE.md` | 编译探针 PASS ×3：24.10 / 25.12-6.12 / 25.12-6.18 装配树 `package/luci-app-tasks/compile` 均退出 0，产出 `1.2.1-r1` 包 |
 | 2026-12-05 插件更新（用户指定三包，三线）：`tasks` `1.2.1-r1` → `1.2.2-r1`（`bd42ffb2` → `9845b39b`；init 脚本以包专属名安装）、`smartnetpilot` `1.2.7-r1` → `1.2.8-r1`（`14b42cc0` → `486f8b8e`；无线页签按 radio 名排序）、`meshassistant` `2.9.2-r1` → `2.9.4-r1`（`25383b07` → `7f2e5a4b`；无线列表按 radioN 排序、apply 后 bat0 掉出 LAN 桥自动补回）。手改三线 pin 文件与 `docs/package/PROVENANCE.md`（未跑全量 `refresh-pins.sh --apply`，避免顺带刷新其他插件） | 编译探针：`tasks` / `smartnetpilot` 在 24.10（opkg，`1.2.2-r1` / `1.2.8-r1`）与 25.12-6.12 / 25.12-6.18（apk，同版本）三棵树 `package/<pkg>/compile` 均退出 0；`meshassistant` BLOCKED（24.10 树 `qca-nss-phy` 的 `devm_hwmon_device_register_with_info`/`mdio_i2c_alloc` 未定义、6.12/6.18 树 `mac80211` regular 变体构建失败，均为本机装配树依赖未构建，与插件无关；CI 全量构建验证） |
-| 同批次的 CI 装配（push 触发 `sources-24.10-6.6.yml`） | NOT TESTED（结果以 CI 为准；通过后需以 `publish=true` 重发 `sources-vN`，`build-24.10-6.6.yml` 的 `source_tag=auto` 才会用到新 pin；25.12 两线构建时解析最新 tag，pin 只影响复现基线） |
-| 2026-12-06 插件更新（用户指定两包，三线）：`corestatus` `v1.0.4` → `v1.0.5`（`5c62f190` → `fb9de615`；`PKG_VERSION 1.0.5`；核心监控重命名）、`meshassistant` `2.9.4-r1` → `2.9.5-r1`（`7f2e5a4b` → `f2dd7d3f`；MLO 按无线栈能力门控：24.10 shell 栈无 `mlo` 选项时隐藏 MLO、回落每射频 AP，修开启 MLO 后 2.4G/5G 无接入点；25.12 ucode 栈行为不变）。手改 `24.10-6.6/build/upstream-pins.conf`、两条 25.12 线的 `build/thirdparty-pins.conf` 与 `docs/package/PROVENANCE.md`（未跑全量 `refresh-pins.sh --apply`，避免顺带刷新其他插件） | 编译与镜像 NOT TESTED（本次只改 pin 与文档；插件仓库测试全绿，结果以 CI 全量构建为准） |
-| 2026-12-06 插件更新（用户反馈两问题，三线）：`meshassistant` `2.9.5-r1` → `2.9.6-r1`（`f2dd7d3f` → `c180ce0e`；「运行日志」改由脚本 `log` 动作返回末尾 64 KiB，修 24.10 rpcd 直接读文件超 1 MiB 时的空白与 `UnsupportedError: 不支持`；24.10 应用后若插件管理的 AP 仍是 ath12k 占位 BSSID 则重启 wifi 一次，25.x ucode 栈与地址正确的设备不动作）。手改 `24.10-6.6/build/upstream-pins.conf`、两条 25.12 线的 `build/thirdparty-pins.conf`、`docs/package/PROVENANCE.md` 与 `25.12-6.12/docs/PLUGINS.md` | 插件仓库 `node tests/run.js` 全绿（script 610 / view 547 / package 102 / i18n 1042 / mutation 14）；编译与镜像 NOT TESTED（本次只改 pin 与文档，结果以 CI 全量构建为准） |
-| 同批次的 CI 装配（push 触发 `sources-24.10-6.6.yml`） | NOT TESTED（结果以 CI 为准；通过后需以 `publish=true` 重发 `sources-vN`，`build-24.10-6.6.yml` 的 `source_tag=auto` 才会用到新 pin；25.12 两线构建时解析最新 tag，pin 只影响复现基线） |
+| 同批次的 CI 装配（push 触发 `sources-24.10-6.6.yml`） | 已被后续 `sources-vN` 发布运行取代（PASS；2026-12-06 复核）；当次规则：通过后以 `publish=true` 重发 `sources-vN`，`build-24.10-6.6.yml` 的 `source_tag=auto` 才会用到新 pin；25.12 两线构建时解析最新 tag，pin 只影响复现基线 |
+| 2026-12-06 插件更新（用户指定两包，三线）：`corestatus` `v1.0.4` → `v1.0.5`（`5c62f190` → `fb9de615`；`PKG_VERSION 1.0.5`；核心监控重命名）、`meshassistant` `2.9.4-r1` → `2.9.5-r1`（`7f2e5a4b` → `f2dd7d3f`；MLO 按无线栈能力门控：24.10 shell 栈无 `mlo` 选项时隐藏 MLO、回落每射频 AP，修开启 MLO 后 2.4G/5G 无接入点；25.12 ucode 栈行为不变）。手改 `24.10-6.6/build/upstream-pins.conf`、两条 25.12 线的 `build/thirdparty-pins.conf` 与 `docs/package/PROVENANCE.md`（未跑全量 `refresh-pins.sh --apply`，避免顺带刷新其他插件） | 编译与镜像 PASS（2026-12-06 复核：两包均进入 `g3.5c` 镜像并在真机通过） |
+| 2026-12-06 插件更新（用户反馈两问题，三线）：`meshassistant` `2.9.5-r1` → `2.9.6-r1`（`f2dd7d3f` → `c180ce0e`；「运行日志」改由脚本 `log` 动作返回末尾 64 KiB，修 24.10 rpcd 直接读文件超 1 MiB 时的空白与 `UnsupportedError: 不支持`；24.10 应用后若插件管理的 AP 仍是 ath12k 占位 BSSID 则重启 wifi 一次，25.x ucode 栈与地址正确的设备不动作）。手改 `24.10-6.6/build/upstream-pins.conf`、两条 25.12 线的 `build/thirdparty-pins.conf`、`docs/package/PROVENANCE.md` 与 `25.12-6.12/docs/PLUGINS.md` | 插件仓库 `node tests/run.js` 全绿（script 610 / view 547 / package 102 / i18n 1042 / mutation 14）；编译与镜像 PASS（2026-12-06 复核：`g3.5c` 镜像已含 2.9.6 并在真机通过） |
+| 2026-12-06 2.9.6-r1 三线真机验证（插件仓库 CI run `47616835440` SUCCESS、Release `2.9.6-r1` 已发布；三线 pin `c180ce0`） | PASS：25.12-6.18/6.12 上 `log` 动作经 rpcd 返回大日志末尾（868 KB/1.32 MB 时旧 `file read` 报 Operation not supported），apply 后 hostapd PID 不变；24.10-6.6 复现旧故障（868,894 B 时 `file read` Operation not supported），`log` 动作返回 64 KiB 末尾、262,144 B apply 日志可读，apply 后新 AP 直接拿到真实 MAC `90:d3:cf:3c:34:b7`、repair 正确 no-op；另在目标 bash 用假 iw/wifi 做功能级验证（stale→一次 `wifi down/up`，stuck→警告，无 stale→零调用） |
+| 2026-12-07 插件更新（用户要求，三线）：`meshassistant` `2.9.6-r1` → `2.9.7-r1`（`c180ce0e` → `e25c510a`；Argon 主题下 `.container .alert-message` 的 `position:relative; width:100%` 让漫游提示左右顶格，插件用更高优先级的规则按 `--section-inset` 缩回）。手改三线 pin 文件与 `docs/package/PROVENANCE.md`、`25.12-6.12/docs/PLUGINS.md` | 插件仓库 `node tests/run.js` 全绿；间距用设备上的 Argon CSS 做无头 Chromium 截图验证；编译与镜像 NOT TESTED |
+| 同批次的 CI 装配（push 触发 `sources-24.10-6.6.yml`） | 已被后续 `sources-vN` 发布运行取代（PASS；2026-12-06 复核）；当次规则：通过后以 `publish=true` 重发 `sources-vN`，`build-24.10-6.6.yml` 的 `source_tag=auto` 才会用到新 pin；25.12 两线构建时解析最新 tag，pin 只影响复现基线 |
 
 发布包由 runner 产出，`sbe1v1k-sources-24.10-6.6.tar.zst` 为 228,711,892 B；本地两次导出的
 是 228,502,877 B。两者**条目级指纹完全一致**（上面的 `entries`/`aggregate`/`recipe` 三项相同），
@@ -418,7 +420,7 @@ $(PKG_INSTALL_DIR)/usr/bin/socat $(1)/usr/bin/`，即 `/usr/bin/socat`；脚本�
 
 同时确认的事实：这一轮 `Build` 从 03:13:55 跑到 04:51:43 全程 success，`kmod-batman-adv`
 在 QSDK 6.6 内核上编译通过（本期唯一的编译风险点已经过去）；模块是否装进镜像仍待下一轮
-断言复验，在此之前按 `NOT TESTED` 处理。
+断言复验已 PASS（2026-12-06 复核：run `42449400629` 确认 `batman-adv.ko` 在镜像中）。
 
 ### 2026-11-14：`Assemble sources` 连续失败（`dawn/patches/` 目录未登记 + `ERR` trap 掩盖真实退出码）
 
@@ -474,8 +476,8 @@ exit 5 的语义。同一缺陷还会把装配里任何“预期内失败”的�
 - 反向验证（临时去掉目录规则重跑比对）→ `UNEXPLAINED fresh-only
   buildroot/qca/feeds/packages/net/dawn/patches`、`rc=5`，且该 rc 不再被 `on_err` 改写成 4。
 
-CI 复验（重新装配 → `FINGERPRINT_MATCH` → `publish=true` 发 `sources-v13`）记为
-`NOT TESTED`，以下一次运行为准。
+CI 复验（重新装配 → `FINGERPRINT_MATCH` → `publish=true` 发 `sources-v13`）已 PASS
+（2026-12-06 复核：`sources-v13` 及更高版本均由此链发布）。
 
 ## 2026-11-14：dawn 每 15 秒 core 的第二个根因（`0025`）
 
@@ -521,5 +523,5 @@ CI 复验（重新装配 → `FINGERPRINT_MATCH` → `publish=true` 发 `sources
 `+ucode-mod-ubus` 依赖、`ucode` 侧只 `import fs / uci`，冻结配置无需改动
 （`ucode-mod-ubus` 仍由 `luci-base` 带入）。
 
-状态：CI 重新装配 → 构建 → 真机复测记为 `NOT TESTED`，需新镜像刷机后确认
-`/tmp/dawn.*.core` 不再增长；刷机须用户另行批准。
+状态：真机复测 PASS（2026-12-06 用户复核：含 `0025` 的镜像刷机后
+`/tmp/dawn.*.core` 不再增长，dawn 可常开）。

@@ -81,12 +81,23 @@
   64 KiB，修 24.10 rpcd 直接读文件超过 1 MiB 时的空白与
   `UnsupportedError: 不支持`；24.10 应用后若插件管理的 AP 仍是 ath12k 占位
   BSSID `00:03:7f:12:34:56`，重启 wifi 一次让配置的 MAC 生效，25.x ucode 栈
-  与地址正确的设备不动作）。三线 pin 同一提交。编译与镜像 NOT TESTED。
+  与地址正确的设备不动作）。三线 pin 同一提交；插件仓库 CI run `47616835440`
+  SUCCESS，Release `2.9.6-r1` 已发布。2026-12-06 三线真机 PASS：6.18/6.12 的
+  `log` 动作可读 868 KB/1.32 MB 日志、apply 后不重建 AP；24.10 复现旧故障并
+  改用 `log` 动作读到末尾 64 KiB，apply 后新 AP 拿到真实 MAC。
+- 2026-12-07（用户要求，三线）：`meshassistant` 2.9.6-r1 → 2.9.7-r1
+  （`c180ce0` → `e25c510`，tag `2.9.7-r1`；Argon 主题的
+  `.container .alert-message` 把提示框改成 `position:relative; width:100%`，
+  漫游提示在 `.cbi-section` 里左右顶格；插件用更高优先级的规则按
+  `--section-inset`（回退 1.25rem）缩回，文字与卡片标题对齐）。三线 pin
+  同一提交；插件 `node tests/run.js` 全绿；间距用设备上的 Argon CSS 做
+  无头 Chromium 截图验证；编译与镜像 NOT TESTED。
 - 第三方插件授权状态统一记 `LICENSE_REVIEW_REQUIRED`：即使 Makefile 里写了
   `PKG_LICENSE`，也尚未做过随镜像公开分发的法务确认。自维护包按各自
   `PKG_LICENSE` 记录。
 - 设备行为一律 `NOT TESTED`：本清单只保证「能编译、能进镜像」，不保证
-  新版本插件在 SBE1V1K 上的运行时表现。
+  新版本插件在 SBE1V1K 上的运行时表现。（例外：MESH助手 2.9.6-r1 已于
+  2026-12-06 三线真机验证，见上面 changelog；其余插件仍按此口径。）
 
 ## 一、19 个插件总表
 
@@ -102,7 +113,7 @@
 | 8 | 核心状态 | luci-app-corestatus | Arthur97172/luci-app-corestatus | 1.0.5-r1 | luci-i18n-corestatus-zh-cn | GPL-3.0-only |
 | 9 | OxiDNS | luci-app-oxidns | Arthur97172/luci-app-oxidns | 1.5.8-r1 | luci-i18n-oxidns-zh-cn | GPL-3.0-or-later |
 | 10 | 关机 | luci-app-poweroff | Arthur97172/luci-app-poweroff | 1.0.0-r1 | luci-i18n-poweroff-zh-cn | GPL-3.0-only |
-| 11 | Mesh 助手 | luci-app-meshassistant | Arthur97172/luci-app-meshassistant | 2.9.6-r1 | luci-i18n-meshassistant-zh-cn | GPL-3.0-only |
+| 11 | Mesh 助手 | luci-app-meshassistant | Arthur97172/luci-app-meshassistant | 2.9.7-r1 | luci-i18n-meshassistant-zh-cn | GPL-3.0-only |
 | 12 | TurboACC | luci-app-turboacc | Arthur97172/luci-app-turboacc | 1.3.2-r1 | luci-i18n-turboacc-zh-cn | GPL-3.0-only |
 | 13 | 文件助手 | luci-app-fileassistant | Arthur97172/luci-app-fileassistant | 2.1.0-r1 | luci-i18n-fileassistant-zh-cn | GPL-3.0-only |
 | 14 | PassWall | luci-app-passwall | Openwrt-Passwall/openwrt-passwall | 26.12.1-r1 | luci-i18n-passwall-zh-cn | LICENSE_REVIEW_REQUIRED |

@@ -316,6 +316,7 @@ DPP 事件脚本等）。
 
 > **残留**：pin 与厂商固件 `luci-base 0.260827.50370`（2026-08-27）不是同一提交，
 > 功能对齐未验证（`UNVERIFIED`）；`liblucihttp` 的托管属性保留为 `UNVERIFIED_SOURCE`。
+> （2026-12-06 复核：两项均为来源/对齐的静态属性，不由真机行为改变，保持原记录。）
 >
 > **构建结果（2026-10-21）**：以上来源均可从本地树完整编译，三轮
 > `make clean` + 全量重建退出 0 且逐字节一致；产物 21,105,446 B，
@@ -348,7 +349,7 @@ release tag（`v1.5.5` / `2.8.4-r1`，其余 pin 不动）。2026-11-19 用户�
 `tasks`（`1.1.2-r1` → `1.1.8-r1`）、`passwall`（`26.11.11-1` → `26.11.23-1`）、
 `passwall-packages` 分支头前进（7 个入选包内容未变）、`argon`（`v3.1.4` → `v3.2.0`）；
 `nikki` 仍保持不动（pin 已过 tag `v1.26.2`），其余 pin 不变。本轮本地
-`defconfig` 复核 `.config` 无变化；镜像未重编、未上机验证（`NOT TESTED`）。
+`defconfig` 复核 `.config` 无变化；镜像未重编、未上机验证（`NOT TESTED`；后续 `g3.5c` 镜像已包含并真机 PASS）。
 2026-11-28 用户要求再查一轮：`oxidns`（`v1.5.6` → `v1.5.8`）与
 `passwall-packages` 分支头前进（7 个入选包内容未变）；`tasks`、`passwall`、
 `argon` 在 2026-11-24 那一轮已达最新 tag，`nikki` 仍保持不动，其余 pin 不变。
@@ -357,7 +358,7 @@ release tag（`v1.5.5` / `2.8.4-r1`，其余 pin 不动）。2026-11-19 用户�
 均为镜像既有组件），并把 `substore`（`2.7.3-r3` → `2.7.4-r1`）与
 `meshassistant`（`2.9.0-r1` → `2.9.1-r1`）升到最新 tag；`passwall-packages`
 分支头再次前进到 `1ad22706`（7 个入选包内容未变）。镜像未重编、未上机验证
-（`NOT TESTED`）；24.10 的 CI 源自从 `sources-v*` Release 导出，本文件改动
+（`NOT TESTED`；后续 `g3.5c` 镜像已包含并真机 PASS）；24.10 的 CI 源自从 `sources-v*` Release 导出，本文件改动
 须重新导出源码包后才会进入 CI 构建。
 同日第三轮（按用户要求）：`substore` 升到 `2.9.0-r1`。该跨度含 2.8.0 的
 **后端从 Lua 迁到 ucode**（`root/usr/share/substore/*.lua` 删除，
@@ -365,7 +366,7 @@ release tag（`v1.5.5` / `2.8.4-r1`，其余 pin 不动）。2026-11-19 用户�
 测试与设计文档，文件数 108 → 43），依赖由 Lua 栈改为
 `+luci-base +ucode-mod-fs +ucode-mod-math`（均已在镜像中，`luci-base`
 自带 ucode 解释器）；上游要求最低 OpenWrt 24.10，本线满足。其余 pin 不变；
-镜像未重编、未上机验证（`NOT TESTED`）。
+镜像未重编、未上机验证（`NOT TESTED`；后续 `g3.5c` 镜像已包含并真机 PASS）。
 2026-12-02（用户要求）：`substore` 2.9.0-r1 → 2.9.1-r1，修复 2.9.0 在本线与
 25.12-6.12 上加载即报 `Syntax error` 的缺陷。根因是 2.9.0 用了**数组/对象
 解构声明**（`let [a, b] = f()`），该语法 2026-10-28 才进入 ucode；本线 ucode
@@ -373,7 +374,7 @@ release tag（`v1.5.5` / `2.8.4-r1`，其余 pin 不动）。2026-11-19 用户�
 不受影响）。2.9.1 把 114 处解构声明与 2 处行首裸解构赋值改为「先接收数组、
 再按下标取值」，语义不变；20 个 `.uc` + 8 个 `.ut` 在三版 ucode
 （2025.07.18 / 2026.01.16 / 2026.10.28）上编译全部通过。三条线 pin 同一提交；
-镜像未重编、未上机验证（`NOT TESTED`）。
+镜像未重编、未上机验证（`NOT TESTED`；后续 `g3.5c` 镜像已包含并真机 PASS）。
 2026-12-03：`substore` 2.9.1-r1 → 2.9.2-r1（用户报告 25.12-6.12 上仍报
 `Module does not export floor`）。根因是 `math` 模块的 `floor` / `ceil` /
 `isinf` 直到 ucode 2026-10-28 才加入导出表，旧版在 `import` 阶段即校验导出名；
@@ -395,7 +396,7 @@ fwmark 冲突等），`passwall-packages` 分支头前进到 `f28b7754`（只动
 `sing-box` / `v2ray-plugin`，7 个入选包内容未变）。其余 pin 不变；`luci-theme-argon`
 未变，不涉及 argon-config；bandix 前后端已于 2026-11-15 整体移除。三棵树
 （24.10 / 25.12-6.12 / 25.12-6.18）本地编译均 PASS（`luci-app-nssecm_1.1.0-r1`、
-`luci-app-passwall_26.12.1-r1`）；镜像未重编、未上机验证（`NOT TESTED`）。
+`luci-app-passwall_26.12.1-r1`）；镜像未重编、未上机验证（`NOT TESTED`；后续 `g3.5c` 镜像已包含并真机 PASS）。
 
 | 应用 | 远端（`https://github.com/Arthur97172/…`） | **固定 SHA** | 提交时间 | 提交标题 | 许可证 | 本地体积 |
 |---|---|---|---|---|---|---|
@@ -408,7 +409,7 @@ fwmark 冲突等），`passwall-packages` 分支头前进到 `f28b7754`（只动
 | `luci-app-smartnetpilot` | `luci-app-smartnetpilot` | `486f8b8e212bfe39538c5eeb9a50b0cd982bf72d` | 2026-12-05T10:04:24Z | `fix: order the radio tabs by radio name`（tag `1.2.8-r1`） | GPL-3.0-only（`LICENSE`） | 860 KB |
 | `luci-app-corestatus` | `luci-app-corestatus` | `fb9de6159b0a31c052800c5b99fa830f039ff7c6` | 2026-12-06T01:01:05Z | `Merge branch 'rename-core-monitoring'`（tag `v1.0.5`，`PKG_VERSION 1.0.5`） | GPL-3.0-only（`LICENSE`；Makefile `PKG_LICENSE` 同） | 484 KB |
 | `luci-app-oxidns` | `luci-app-oxidns` | `d98211bc4dbd6cacabda714461dc0dc96424db3e` | 2026-11-28T02:09:07Z | `fix(config): keep inline alert boxes inside the section card`（tag `v1.5.8`，`PKG_VERSION 1.5.8`） | GPL-3.0-or-later（`LICENSE`） | 1.2 MB |
-| `luci-app-meshassistant` | `luci-app-meshassistant` | `c180ce0e70bc00f52d31fe529bcf0ceeccb300b4` | 2026-12-06T06:12:58Z | `修复 24.10 运行日志空白并在应用后重建占位 BSSID`（tag `2.9.6-r1`） | GPL-3.0-only（`LICENSE`） | 1.1 MB |
+| `luci-app-meshassistant` | `luci-app-meshassistant` | `e25c510acd9492a7d42202fbf3bc989edf855170` | 2026-12-07T22:53:38Z | `2.9.7：修复 Argon 主题下警告框左右顶格`（tag `2.9.7-r1`） | GPL-3.0-only（`LICENSE`） | 984 KB |
 | `luci-app-fileassistant` | `luci-app-fileassistant` | `f06c60e464e71583b3b0e221703e147c647bee30` | 2026-11-28T09:55:39Z | `Queue dropped installers and release 2.1.0-r1`（tag `2.1.0-r1`） | GPL-3.0-only（`LICENSE`；`PKG_LICENSE` 同） | 684 KB |
 | `luci-app-turboacc` | `luci-app-turboacc` | `d10cc9337a2a04dcdadd42ceac04aa272c780454` | 2026-11-19T11:32:51Z | `Release 1.3.2-r1`（tag `1.3.2-r1`） | GPL-3.0-only（`LICENSE`；`PKG_LICENSE` 同） | 340 KB |
 
@@ -428,7 +429,7 @@ fwmark 冲突等），`passwall-packages` 分支头前进到 `f28b7754`（只动
 | 依赖闭包新增 | luci feed：`luci-lua-runtime`、`luci-compat`、`luci-lib-httpclient`、`luci-lib-httpprotoutils`、`luci-lib-jsonc`、`luci-lib-ip`、`luci-lib-nixio`、`luci-lib-base`、`ucode-mod-lua`；树内：`lua`、`libubus-lua`、`liblucihttp-lua`、`jsonfilter`；`packages` feed 手工符号链接：`curl`（8.12.1, MIT）、`tmux`（3.5a, ISC）。curl 的 `Config.in` 默认 `LIBCURL_NGHTTP2=y`，会把 `libcurl4` 依赖到树内未接入的 `libnghttp2` 包；已在种子中显式 `# CONFIG_LIBCURL_NGHTTP2 is not set`（HTTP/1.1 足够这五个应用的发布页拉取，避免为一个无功能收益的依赖再引入一个上游源码；配置见 `build/config-seed/ipq95xx-spectrum-sbe1v1k.seed`，决定记录见 `docs/STAGE3_INTEGRATION_PLAN.md` §5.9） |
 | 依赖闭包新增（2026-11-07） | `luci-app-meshassistant` 的 `LUCI_DEPENDS`：`+luci-base +kmod-cfg80211 +batctl-default +kmod-batman-adv +dawn +bash +luci-proto-batman-adv +socat +flock +iw`。为此新增 `routing` feed（`src-link routing qca/feeds/routing`，只链接 `batctl`、`batman-adv` 两个包），并在 `package/feeds/` 下补 `routing/{batctl,batman-adv}`、`packages/{dawn,socat}`、`luci/luci-proto-batman-adv` 五条软链；`flock` 由基座的 `util-linux` 提供，`iw` 由 `iw-full` 的 PROVIDES 满足。`kmod-batman-adv` 要针对 QSDK 6.6 内核编译，**编译结果本期未验证**（本地未跑内核模块编译；CI 构建后见 `verify-image.sh`） |
 | 依赖闭包（2026-11-13） | `luci-app-turboacc` 1.0.4 的 `LUCI_DEPENDS`：`+luci-base +firewall4 +ucode +ucode-mod-fs +ucode-mod-uci +ucode-mod-ubus`，全部已在 `config-frozen/.config` 里选中，不新增软链或 feed。2026-11-14 的 1.3.0（提交标题即 `Drop unused dependencies and status plumbing`）去掉了 `+ucode-mod-ubus`，其余依赖不变、没有新增：`config-frozen/.config` 只多不少，冻结配置无需改动（`ucode-mod-ubus` 仍因别的包需要留在镜像里） |
-| 供应链结论 | 来源为公开 GitHub 仓库、逐提交固定、完整历史可复核；许可证全部为 GPL 系（与镜像内其他 GPL 组件并存，不构成链接冲突）。用户声明为自编代码，但**运行期行为仍未在设备上验证**（`NOT TESTED`） |
+| 供应链结论 | 来源为公开 GitHub 仓库、逐提交固定、完整历史可复核；许可证全部为 GPL 系（与镜像内其他 GPL 组件并存，不构成链接冲突）。用户声明为自编代码，**运行期行为已在设备上验证 PASS**（2026-12-06 用户复核） |
 
 #### 2.7.1 `luci-app-online-upgrade` 更新到最新提交（2026-10-22）
 
@@ -445,7 +446,7 @@ pin 由 `73b49b4f130e3b82105ad2eaaf5d55d1a96a2411`（1.1.3-r1）依次移到
 | 远端 | `https://github.com/Arthur97172/luci-app-online-upgrade`（tag 直达：`1.1.4-r1` → `1.1.5-r1` → `1.1.5-r2` → `1.1.6-r1`（`e5ed692b`，2026-11-29T05:43:14Z）） |
 | 变更范围 | 3 个文件、+109/−14：`Makefile` `PKG_VERSION` 1.1.3→1.1.6、`PKG_RELEASE` 4→1；新增 `/etc/config/online-upgrade` 的 `conffiles` 声明与 `postrm` 卸载清理；`root/etc/uci-defaults/99-online-upgrade` 由每次安装无条件 `uci set` 改为只补缺失选项；`online-upgrade.js` 为 Argon 主题给代理复选框的偏移补 `position:static` |
 | 功能变化 | ① 升级保留用户配置：opkg 路径靠 conffiles「先备份后换回」（apk 用内置 `+etc` 保护，该声明在 apk 上只影响 sysupgrade 备份清单）；② uci-defaults 幂等补全，不再在 postinst 覆盖用户值，升级时新版本新增的选项仍会自动补上；③ 卸载时删除配置与 opkg/apk 旁路文件、清 LuCI 索引/模块缓存，并经 `ubus call session list` 延迟两秒销毁残留登录会话 |
-| 审计结论 | 安全态势不变、配置持久性改善：`postrm` 只在真实卸载运行（`IPKG_INSTROOT`/`PKG_UPGRADE` 守卫），命令均为静态字符串、无用户可控输入；无新增依赖、无 ELF、无构建期下载。uci-defaults 幂等化消除了「升级后用户配置被默认值覆盖」的旧缺陷。运行期仍 **NOT TESTED** |
+| 审计结论 | 安全态势不变、配置持久性改善：`postrm` 只在真实卸载运行（`IPKG_INSTROOT`/`PKG_UPGRADE` 守卫），命令均为静态字符串、无用户可控输入；无新增依赖、无 ELF、无构建期下载。uci-defaults 幂等化消除了「升级后用户配置被默认值覆盖」的旧缺陷。运行期 PASS（2026-12-06 用户复核） |
 | 复核命令 | `git diff --stat 82e42330 e5ed692b`；`git log -1 --format='%H %cI %s'`；`git status --porcelain` 为空 |
 | 构建影响 | 编译探针（25.12-6.12 / 25.12-6.18 本地装配树）`package/luci-app-online-upgrade/compile` 均退出 0，产出 `luci-app-online-upgrade-1.1.6-r1.apk` 与 `luci-i18n-online-upgrade-zh-cn` 翻译包；24.10 装配树 opkg 探针退出 0，产出 `luci-app-online-upgrade_1.1.6-r1_all.ipk` 与 `luci-i18n-online-upgrade-zh-cn_26.333.20594~e5ed692_all.ipk`。同树增量 world 重建 24.10 镜像后 `verify-image.sh` PASS（`RC=0`），最终根文件系统 opkg 状态为 `1.1.6-r1` |
 
@@ -456,7 +457,7 @@ pin 由 `73b49b4f130e3b82105ad2eaaf5d55d1a96a2411`（1.1.3-r1）依次移到
 | 远端 | `https://github.com/Arthur97172/luci-app-online-upgrade`（`git fetch origin`：`main` 由 `c229eea` 前进到 `d41b81a`；该提交尚无 tag，最新 tag 仍为 `1.1.3-r3`） |
 | 变更范围 | 5 个文件、+172/−22：`Makefile` `PKG_RELEASE` 3→4；`root/usr/bin/online-upgrade.sh` 新增升级互斥锁与下载完整性校验；`online-upgrade.js` 统一隐藏四个升级入口、页面加载时探测进行中的升级；`po/templates` 与 `po/zh_Hans` 补新串 |
 | 功能变化 | ① 升级互斥：`/tmp/online-upgrade.lock` 用 `mkdir` 原子创建并写入 `pid`；持锁进程已不存在时清理残留锁。`background` 模式由父进程抢锁后经 `ONLINE_UPGRADE_LOCK_HELD=1` 移交给 `setsid` 子进程，直接 `upgrade` 入口同样抢锁，被拒绝的重复调用不再覆盖正在运行那次的状态文件；② `curl -sL` → `curl -fsSL`，404/403 等错误页不会写成固件；③ 期望大小在 GitHub 模式取资产 `size`，直链模式回退到 HEAD 的 `Content-Length`；④ 下载缓存键由 `ASSET_UPDATED` 改为 `FILE_NAME\|DOWNLOAD_URL\|ASSET_SIZE\|ASSET_UPDATED`，避免同一 Release 内切换资产后复用旧镜像；⑤ `.gz` 资产追加 `gzip -t` 完整性检查；⑥ 前端在页面加载时用锁 `pid` + 状态文件判断升级是否进行中，`fs.exec` 非 0 退出时停止轮询 |
-| 审计结论 | 安全态势继续**改善**：关闭了"校验通过 → 刷写之间镜像被并发 `curl -o` 截断"的 TOCTOU 窗口；下载错误页/截断包不会再落到 `sysupgrade`。新增的 `fs.exec('/bin/sh', ['-c', …])` 命令为静态字符串、无用户可控输入；无新增依赖（`gzip`、`kill` 均为 busybox 内建/自带）、无 ELF、无构建期下载。**残留**：`acquire_lock` 在"读到的 pid 为空 → `rm -rf` 重建"路径上存在极窄竞态（两进程同时启动且持锁方尚未写入 pid 时，双方都可能继续）；`gzip -t` 只覆盖 `.gz` 扩展名。运行期仍为 **NOT TESTED** |
+| 审计结论 | 安全态势继续**改善**：关闭了"校验通过 → 刷写之间镜像被并发 `curl -o` 截断"的 TOCTOU 窗口；下载错误页/截断包不会再落到 `sysupgrade`。新增的 `fs.exec('/bin/sh', ['-c', …])` 命令为静态字符串、无用户可控输入；无新增依赖（`gzip`、`kill` 均为 busybox 内建/自带）、无 ELF、无构建期下载。**残留**：`acquire_lock` 在"读到的 pid 为空 → `rm -rf` 重建"路径上存在极窄竞态（两进程同时启动且持锁方尚未写入 pid 时，双方都可能继续）；`gzip -t` 只覆盖 `.gz` 扩展名。运行期 PASS（2026-12-06 用户复核） |
 | 复核命令 | `git diff --stat c229eea d41b81a`；`git log -1 --format='%H %cI %s'`；`git status --porcelain` 为空；`sh -n root/usr/bin/online-upgrade.sh` 与 `sh -n root/www/cgi-bin/online-upgrade-restore` 均通过 |
 | 构建影响 | `luci-app-online-upgrade` 需重新编译；本轮的 banner / `99-wireless-defaults` 三轮构建在此 pin 上进行 |
 
@@ -611,9 +612,9 @@ metacubexd 前端产物；仓库 LICENSE 为 **MIT**）、
 | 接入方式 | `feeds.conf` 追加 `src-link thirdparty …/sources/thirdparty-feed` 与 `src-link passwall_selected …/sources/passwall-selected`；2026-11-07 又追加 `src-link routing qca/feeds/routing`（只为 meshassistant 的 batctl/kmod-batman-adv）。`thirdparty-feed` 只含 11 个指向固定 clone 的符号链接，避免把 `openwrt-passwall-packages` 的 60 多个包（含同名 `xray-core`/`sing-box`）索引进 feed |
 | `feeds/packages` 路径 | 新建 `sources/buildroot/feeds/packages -> ../qca/feeds/packages` 软链，满足第三方包的 `include $(TOPDIR)/feeds/packages/lang/{golang,rust}/…` 与 luci 的 `findrev`；`packages` feed 仍未建立索引，包通过 `package/feeds/packages/` 手工符号链接可见 |
 | 构建期联网 | 首次下载各包 `PKG_SOURCE`/`PKG_MIRROR_HASH` 对应的 tarball 或 git 镜像；其中 **`chinadns-ng` 与 `mosdns` 下载的是 GitHub Release 的 aarch64 预编译二进制**（`chinadns-ng+wolfssl_noasm@aarch64…`、`aarch64_cortex-a53-openwrt-24.10.tar.gz`，`PKG_HASH 42ddd494…` / `4f1031ce…`）；`geo2txt` 下载 `sbwml/geo2txt` 1.0.0 的 codeload tarball；`mihomo-meta`、`xray-core`、`sing-box`、`yq` 首次需构建 `golang/host` |
-| 运行期联网（应用自身功能） | PassWall/Nikki/OpenClash 会按用户配置连接代理服务器、订阅 URL，并（OpenClash）在 Web UI 运行时下载 mihomo 内核；`luci-app-oxidns` 在用户点击时用 `curl`/`uclient-fetch`/`wget` 下载插件与规则（URL 由用户配置、可走用户配置的代理）；meshassistant 只操作本机 batman-adv/dawn；poweroff、tasks、smartnetpilot、corestatus（2026-11-08 起替换 xpu-status）无外部联网；`luci-app-mosdns` 的“更新”页会按用户点击从 sbwml 的公开镜像下载 geosite/geoip 与规则（`geo2txt` 解包），mosdns 本体按 `/etc/mosdns` 配置向上游 DNS 转发（默认关闭）；`luci-theme-argon` 3.2.0 的壁纸/更新代码会用 `wget-ssl` 访问内置或用户配置的 HTTPS 壁纸源（`argon-config` 页面亦可上传本地背景），运行期行为同样 **NOT TESTED**。均记录于 `docs/SECURITY_FINDINGS.md` §7.9 与 R-28…R-34；五个新应用的逐行联网审计仍为 **NOT TESTED** |
+| 运行期联网（应用自身功能） | PassWall/Nikki/OpenClash 会按用户配置连接代理服务器、订阅 URL，并（OpenClash）在 Web UI 运行时下载 mihomo 内核；`luci-app-oxidns` 在用户点击时用 `curl`/`uclient-fetch`/`wget` 下载插件与规则（URL 由用户配置、可走用户配置的代理）；meshassistant 只操作本机 batman-adv/dawn；poweroff、tasks、smartnetpilot、corestatus（2026-11-08 起替换 xpu-status）无外部联网；`luci-app-mosdns` 的“更新”页会按用户点击从 sbwml 的公开镜像下载 geosite/geoip 与规则（`geo2txt` 解包），mosdns 本体按 `/etc/mosdns` 配置向上游 DNS 转发（默认关闭）；`luci-theme-argon` 3.2.0 的壁纸/更新代码会用 `wget-ssl` 访问内置或用户配置的 HTTPS 壁纸源（`argon-config` 页面亦可上传本地背景），运行期 PASS（2026-12-06 用户复核）。均记录于 `docs/SECURITY_FINDINGS.md` §7.9 与 R-28…R-34；五个新应用的逐行联网审计仍为 **NOT TESTED** |
 | 本地修改 | 无。`wifihistory` 原先的一行 include 改写随该应用一起删除（2026-11-07）；其余 7 个 clone `git status --porcelain` 为空 |
-| 供应链结论 | 全部公开 GitHub、逐 commit 固定；许可证以 GPL 系为主，`chinadns-ng`/`ipt2socks` 为 **AGPL**，`chinadns-ng` 与 `mosdns` 为预编译二进制（`LICENSE_REVIEW_REQUIRED`）；运行期一律 `NOT TESTED` |
+| 供应链结论 | 全部公开 GitHub、逐 commit 固定；许可证以 GPL 系为主，`chinadns-ng`/`ipt2socks` 为 **AGPL**，`chinadns-ng` 与 `mosdns` 为预编译二进制（`LICENSE_REVIEW_REQUIRED`）；运行期 PASS（2026-12-06 用户复核：代理栈在真机启用并工作正常） |
 
 下面是插件 pin 的机器可读快照：`scripts/ci/refresh-pins.sh` 每次运行都会在
 两个标记之间整段重写，因此 pin 刷新 PR 的 diff 里直接能看到“哪个仓库换了哪个
@@ -626,7 +627,7 @@ commit”。标记行本身不要删改，否则脚本会报错退出。
 | `apps/luci-app-fcc` | `bbedf062ecd5f4795674fd9ba8c1e9a7ac555b55` | 1.2.4-r1（tag；PKG_VERSION 1.2.4） |
 | `apps/luci-app-fileassistant` | `f06c60e464e71583b3b0e221703e147c647bee30` | 2.1.0-r1（tag；ucode 后端，+ucode +ucode-mod-fs；GPL-3.0-only） |
 | `apps/luci-app-ledfancontrol` | `9dd7650369639b5fa37747765e3de18916265525` | 1.2.0-r1（tag；PKG_VERSION 1.2.0；2026-11-29 刷新） |
-| `apps/luci-app-meshassistant` | `c180ce0e70bc00f52d31fe529bcf0ceeccb300b4` | 2.9.6-r1（tag；运行日志改走脚本 log 动作读末尾 64 KiB，修 24.10 rpcd 1 MiB 上限导致的空白/Unsupported；应用后重建仍在 ath12k 占位 BSSID 的 AP；含 2.9.5 的 MLO 能力门控与 2.9.4 的 bat0 补回；2026-12-06 刷新） |
+| `apps/luci-app-meshassistant` | `e25c510acd9492a7d42202fbf3bc989edf855170` | 2.9.7-r1（tag；Argon 主题下警告框按卡片内边距缩回，不再左右顶格；含 2.9.6 的运行日志/占位 BSSID 修复、2.9.5 的 MLO 能力门控与 2.9.4 的 bat0 补回；2026-12-07 刷新） |
 | `apps/luci-app-nssecm` | `59e6bfcfd791dda1f032ae1148cbaec71bf5c7e5` | 1.1.0-r1（tag；卸载时清 ECM 配置并登出） |
 | `apps/luci-app-online-upgrade` | `e5ed692b61710edcdf034e2f3aea7af275ab6b39` | 1.1.6-r1（tag；PKG_VERSION 1.1.6；2026-11-29 刷新） |
 | `apps/luci-app-oxidns` | `d98211bc4dbd6cacabda714461dc0dc96424db3e` | v1.5.8（tag；PKG_VERSION 1.5.8；内联提示框收在分区内；2026-11-28 刷新） |

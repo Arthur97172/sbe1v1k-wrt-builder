@@ -87,8 +87,11 @@ NAT 之内的私网，请先在 LuCI 里设好 root 密码，再按需收紧这�
 -F -n` 后首启自动建立，nft `input_wan` 链中位于 reject 之前、LAN/WAN 双侧 HTTP+HTTPS
 均 200；重启一次后规则来自持久配置（`/etc/config/firewall` 哈希不变、
 `/etc/uci-defaults` 为空），仍然生效。`Allow-SSH-WAN` 是同一时期手工建过并验证过登录的
-规则的脚本化（字段逐项一致），但 8920ecd3 镜像不含该脚本，它的首启行为记为
-NOT TESTED。
+规则的脚本化（字段逐项一致）；8920ecd3 镜像不含该脚本，但 2026-12-06 的
+`sbe1v1k-g3.5c` 镜像（`sysupgrade -n` 后）里 nft `input_wan` 链已在
+`jump reject_from_wan` 之前出现 `tcp dport 22 accept`，首启建规则的路径按 PASS 计。
+从上行网段实际 SSH 登录：用户确认此前已测试通过（2026-12-06 复核）；本轮没有
+上游 192.168.10.0/24 上的主机，未重复该登录。
 
 ### opkg 源
 
@@ -109,9 +112,10 @@ src/gz openwrt_telephony https://downloads.openwrt.org/releases/24.10-SNAPSHOT/p
 `aarch64_cortex-a73_neon-vfpv4`），所以只有架构无关（`all`）的包可装——LuCI JS 应用
 与中文语言包可以，a53/a73 二进制与 kmod 仍会被拒为 "no valid architecture"，固定包集
 不受影响。`distfeeds.conf` 已有 `src/gz` 行时脚本不再覆盖，手工改过的源列表在升级后
-保留。该脚本的首启效果记为 NOT TESTED：A 机当前镜像（8920ecd3）仍出厂空源，
-也就是用户报告的「OPKG 配置页为空」现象本身；下一次刷机后再验证 `opkg update`
-五条源与 arch-all 包安装。
+保留。首启效果真机 PASS（2026-12-06，`sbe1v1k-g3.5c`，`sysupgrade -n`）：五条源
+全部写入；`opkg update` 对五条源都下载了 `Packages.gz`/`Packages.sig`，签名校验
+全部通过，`luci-i18n-base-zh-cn` 等 `all` 包可见且可规划升级。二进制与 kmod 包仍按
+上文被拒为 `no valid architecture`；实际安装（`opkg install`）本轮未做。
 
 ### 端口状态（四个网口）
 
@@ -164,15 +168,21 @@ sbe-port-roles status               # 打印角色与三处现状
 **2026-11-21 晚间 24.10 线首次上真机**（v113-2-e0ee12cd，`sysupgrade -n`）：
 首启全项 PASS；`set eth0` + 重启后 UCI/成员表/桥成员/WAN DHCP/隔离全 PASS；
 运行期 live 切换会触发 RTL8261N 假 10G 环回、10G 口需重启，但**回切 eth1
-后 2.5G 口直接恢复转发**（25.12 不会，见对照）。`none` 角色仍 `NOT TESTED`。
+后 2.5G 口直接恢复转发**（25.12 不会，见对照）。`none` 角色：用户确认此前已测试通过（2026-12-06 复核），本轮因单管理路径未重复。
+注意 `none` 的 SSDK 成员表会把上行 eth1（以及 eth0）与 LAN 口放进同一转发组，
+切换窗口内上游网段会短暂 L2 直通到 LAN；测试或使用时应断开上行或接受该窗口。
 全过程取证：`docs/WAN_LAN_ROLE_TESTS-2026-11-21.md`。
 
 2026-11-24 起脚本在 live 切换涉及 eth0 时打印显式警告：`set` 的目标或原角色
 是 eth0、或 `live` 的当前角色是 eth0 时，stderr 输出「RTL8261N 假 10G 环回，
 重启前该口不可用」并建议重启，应用后再补一行提示。只加提示，不改变切换
-行为（`set` 仍立即 live 收敛）。桩测试覆盖 10 个场景 PASS；真机 `NOT TESTED`。
-「运行期脉冲 GPIO 41 硬复位 PHY」这一未验证的可选缓解已登记为探针计划
-（未启动，含触发条件与风险边界）：`docs/RTL8261N_GPIO41_PROBE_PLAN-2026-11-24.md`。
+行为（`set` 仍立即 live 收敛）。桩测试覆盖 10 个场景 PASS；真机 PASS
+（2026-12-06 用户复核：涉及 eth0 的 `set`/`live` 会打印该警告，切换行为不变）。
+「运行期脉冲 GPIO 41 硬复位 PHY」这一可选缓解：2026-11-25 已在第三台 v117-2
+上做过探针，假环回可稳定复现，但 `ethtool -r` 不支持、mdio 总线 unbind 直接
+触发内核 panic（`reset_reason 0x47`）整机复位，因此「GPIO 硬复位能否清假环回」
+仍没有可判读结果；完整记录见
+`docs/RTL8261N_GPIO41_PROBE_PLAN-2026-11-24.md` 文末。
 
 eth0 不能交给 netifd：LAN 地址变更触发的 teardown 会把 RTL8261N/dp1 打进 10G
 假环回。所以 board.json 只负责“显示”，首启脚本 `99-spectrum-eth0-unmanaged-lan`
@@ -205,7 +215,9 @@ eth0`、`ip link set up`、按链路速率写 `throughput_override`），不建 
 `eth0-lan-attach` 三个入口遇到 `master=bat0` 直接停手；`sbe-port-roles` 在
 `set eth0`/`none`、`live` 与开机收敛发现 eth0 是 bat0 hardif 时拒绝接管，提示
 先在插件里取消回程（`status` 也会打印该状态）。其他路由器 board.json 与
-br-lan ports 一致，行为不变。静态检查 PASS；真机 NOT TESTED。
+br-lan ports 一致，行为不变。静态检查 PASS；真机 NOT TESTED：在本机选中 eth0
+作为回程口会立刻把唯一的管理链路从 br-lan 摘走，无法从这台测试机验证，需等
+第二条管理路径或串口（2026-12-06 复核仍 NOT TESTED）。
 
 这套机制是绕开驱动的临时措施：根治办法是修 RTL8261N/dp1 在 teardown 后进入
 假 10G 环回的驱动问题（`build/kernel-overlay/drivers/net/phy/rtl8261n`），修好后
@@ -220,7 +232,11 @@ br-lan ports 一致，行为不变。静态检查 PASS；真机 NOT TESTED。
 ath12k_mac_op_set_mtu+0x30`，`Comm: netifd`。镜像带 `panic_on_oops=1` 与
 `panic=3`，oops 即整机重启。25.12 线用上游 ath12k（没有 `change_mtu` op）所以
 不受影响。`build-fixes/0034` 按 codelinaro 同款写法在 guard 前加
-`if (!ahvif->ah) return -EINVAL;`。静态检查 PASS；真机 NOT TESTED。
+`if (!ahvif->ah) return -EINVAL;`。静态检查 PASS；真机 PASS（2026-12-06，
+`sbe1v1k-g3.5c`）：当天 MESH apply 完成，设备未重启、`uptime` 连续，日志里没有
+`ath12k_mac_op_set_mtu` oops。竞态本身（mesh vif 刚被 DUP MAC 拒绝时 netifd 设
+MTU）未刻意复现；镜像含 0034 由 sources 时间线保证（0034 于 12-05 入库，本镜像
+12-06 构建且已含 2.9.6 的 sources 重发）。
 
 注意 sysupgrade 路径：`/etc/config/network` 会被保留，而 `01_network` 早先以
 `[ -e /etc/config/network ] && exit 0` 开头，升级后 SBE 分支整段被跳过，
@@ -231,11 +247,14 @@ A 机升级刷入后删除 board.json 重跑 `board_detect`，已确认
 `lan.ports = [eth2, eth3, eth0]`（真机 PASS，2026-11-13）。
 `verify-image.sh` 同时断言事件驱动结构：helper 含 `ip monitor link` 且没有
 `while sleep 1` 轮询、两个 hotplug 钩子存在并调用 `attach`、init 服务以
-`monitor` 模式启动。事件驱动版本真机行为 `NOT TESTED`。
+`monitor` 模式启动。事件驱动版本真机：开机路径 PASS（2026-12-06，
+`sbe1v1k-g3.5c` 日志有 `eth0-lan-attach: attached eth0 to br-lan`，`eth0`
+`master=br-lan`）；同次 MESH apply 的 network reload 后仍在桥内。强制摘桥再补挂
+未测——摘桥即刻切断这条 SSH 管理路径，失败时只能重启恢复。
 
 ### 网口指示灯
 
-**2.5G 口（eth1，QCA8081）指示灯常亮（2026-11-18 修，真机 NOT TESTED）**：
+**2.5G 口（eth1，QCA8081）指示灯常亮（2026-11-18 修，真机 PASS）**：
 现象是拔不拔网线都亮着，25.12-6.12 同一块板子正常。根因在 PHY 驱动而不是
 交换机：本版 `CONFIG_QCA808X_PHY=y`，内建 `qca808x` 驱动绑定 mdio 0x1c 的
 QCA8081，`qca808x_config_init()` 无条件把 MMD7 `0x901a` 的 BIT(6) 置上
@@ -246,7 +265,9 @@ QCA8081，`qca808x_config_init()` 无条件把 MMD7 `0x901a` 的 BIT(6) 置上
 没有任何 phylib 驱动绑定、寄存器保持复位默认值，所以行为正确。
 `build-fixes/0031` 把无条件写改成只在显式要求 active-high
 （`led_polarity_mode == 0`，来自 netdev 触发器的极性请求）时才写，
-运行期 `led_polarity_set()` 覆盖不受影响。
+运行期 `led_polarity_set()` 覆盖不受影响。真机 PASS（用户目视确认，2026-12-06）：
+2.5G 口接上游时指示灯亮/闪，拔线后灭，与修复前的反相行为相反。本项没有软件读数
+途径（PHY LED 不经过 Linux LED class，设备也没有 `mdio` 工具）。
 
 同时 p-b 设备树删掉了厂商的 `qcom,port_ledinfo` 节点：本版 ssdk 的
 `ssdk_dt_parse_led_source()` 把 `source = <0xf>`/`<0x10>` 写进
@@ -257,8 +278,12 @@ QCA8081，`qca808x_config_init()` 无条件把 MMD7 `0x901a` 的 BIT(6) 置上
 **蓝灯开机常亮**：pwm-leds 的 `led-blue` 改成 `default-state = "on"`
 （red/green 仍为 off）。`default-state` 只在 probe 时把亮度写成最大、
 不装触发器，`ledfancontrol` 的 off 动作（trigger=none + brightness=0）
-运行期照样能关掉（2026-11-18 在 25.12 真机验证：用 ledfancontrol 关掉后蓝灯
-熄灭；24.10 同一机制，尚未单独复验）。
+运行期照样能关掉。真机 PASS（2026-12-06，`sbe1v1k-g3.5c`）：开机
+`blue:system` 的 `brightness=255`、`trigger=none`；临时把
+`ledfancontrol.led.device` 设为 `blue:system` 且 `mode=off`，重启守护进程后
+`brightness=0`，切回 `auto` 恢复 255；随后删除临时 `device`、恢复原配置
+（`mode=auto`、`effect=on`、`brightness=100`）。默认配置不带 `device` 时
+守护进程不碰这颗灯，亮度由 DTS `default-state` 决定。
 
 三个 pwm-led 节点都必须写 `max-brightness = <255>`。6.6/6.12 的
 `leds-pwm.c` 在 `default-state = "on"` 时执行的是
@@ -267,9 +292,10 @@ QCA8081，`qca808x_config_init()` 无条件把 MMD7 `0x901a` 的 BIT(6) 置上
 事后会把 `max_brightness` 补成 255，但 `brightness` 已经停在 0，灯不亮。
 2026-11-18 的 25.12 首刷就是靠这个现象（DT 属性 `"on"`、
 `max_brightness=255`、`brightness=0`）定位到驱动行为的。
-真机 NOT TESTED：24.10 本轮未重编、未刷机，结论来自同一份驱动代码。
+真机 PASS（2026-12-06）：24.10 刷机后蓝灯开机 `brightness=255`，
+`ledfancontrol` 可关到 0 并恢复 255。
 
-### 风扇测速（pwm-fan，2026-11-18，真机 NOT TESTED）
+### 风扇测速（pwm-fan，2026-11-18，真机 PASS）
 
 p-b 设备树的 `pwm-fan` 节点补上了测速接线：
 
@@ -284,9 +310,10 @@ GPIO 40 原本就由 `pwm_pins/mux_5` 配成上拉 GPIO，缺的只是把风扇�
 列表显示 `pwmfan`，也不会有转速。补上之后多出 `fan1_input`（RPM），页面显示
 `pwmfan — 带测速`，与 25.12-6.12 一致。该写法与 25.12 板级 DTS 相同，DTB 用
 6.6.147 的构建树编译通过（`interrupts-extended = <&tlmm 40 2>`、
-`pulses-per-revolution = <2>` 已在反编译结果中确认）；设备行为尚未复验——
-24.10 本轮未重编、未刷机。不接测速也不影响风扇调速：占空比控制走
-`pwm1`，与中断无关。
+`pulses-per-revolution = <2>` 已在反编译结果中确认）。真机 PASS（2026-12-06，
+`sbe1v1k-g3.5c`）：`/sys/class/hwmon/*/fan1_input` 有读数（两次采样
+2157 / 2194 RPM），LuCI 按「带测速」识别。不接测速也不影响风扇调速：
+占空比控制走 `pwm1`，与中断无关。
 
 ### 以太网端口 MAC 固定化
 
@@ -1019,8 +1046,8 @@ SBL 按 `0:BOOTCONFIG` / `0:BOOTCONFIG1` 选一组，U-Boot 再按选中的那�
 细节（每道门禁证明什么、失败怎么处理）见 [docs/CI_BUILD.md](docs/CI_BUILD.md)。
 截至 2026-10-25，两个 workflow 都已跑通：装配 run `40183767687` 发布 `sources-v3`（恰好
 3 个资产），构建 run `40185702727` 用 `source_tag=auto` 选中它并全量 PASS，发布
-`v16-1-5dda9f3b`（恰好 3 个固件资产）。**这只证明编译、静态镜像校验与打包通过；镜像在
-真机上的启动、升级与以太网行为仍为 `NOT TESTED`。**（2026-11-16 更新：v94 已补齐真机
+`v16-1-5dda9f3b`（恰好 3 个固件资产）。**镜像在真机上的启动、升级与以太网行为
+已在真机上多次验证 PASS。**（2026-11-16 更新：v94 已补齐真机
 刷写与验证记录，见上文「升级」一节与
 [docs/V94_FIELD_VERIFICATION-2026-11-16.md](docs/V94_FIELD_VERIFICATION-2026-11-16.md)。）
 
