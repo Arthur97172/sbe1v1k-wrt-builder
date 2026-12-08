@@ -92,6 +92,13 @@
   `--section-inset`（回退 1.25rem）缩回，文字与卡片标题对齐）。三线 pin
   同一提交；插件 `node tests/run.js` 全绿；间距用设备上的 Argon CSS 做
   无头 Chromium 截图验证；编译与镜像 NOT TESTED。
+- 2026-12-08（用户要求，三线）：`nssecm` 1.1.0-r1 → 1.1.1-r1（`59e6bfc` →
+  `276c205`，tag `1.1.1-r1`；卸载钩子不再删除 `/etc/config/ecm`——该文件属
+  Qualcomm ECM kmod 配置，`ucitrack restart` 与延迟 `rpcd restart`（登出）保留）、
+  `passwall` 从 tag `26.12.1-1` 跟到 `main` 头 `74103b6`（两个提交：LuCI 支持
+  自定义 GitHub 代理地址；默认规则 URL 由 jsdelivr 改为 GitHub releases；
+  `PKG_VERSION` 仍为 `26.12.1`）。`passwall-packages` 未变（`f28b775`）。
+  三线 pin 同一提交；本地编译与真机 NOT TESTED。
 - 第三方插件授权状态统一记 `LICENSE_REVIEW_REQUIRED`：即使 Makefile 里写了
   `PKG_LICENSE`，也尚未做过随镜像公开分发的法务确认。自维护包按各自
   `PKG_LICENSE` 记录。
@@ -105,7 +112,7 @@
 |---|---|---|---|---|---|---|
 | 1 | FCC 加速 | luci-app-fcc | Arthur97172/luci-app-fcc | 1.2.4-r1 | luci-i18n-fcc-zh-cn | GPL-3.0 |
 | 2 | LED 风扇控制 | luci-app-ledfancontrol | Arthur97172/luci-app-ledfancontrol | 1.2.0-r1 | luci-i18n-ledfancontrol-zh-cn | GPL-3.0-only |
-| 3 | NS-SECM | luci-app-nssecm | Arthur97172/luci-app-nssecm | 1.1.0-r1 | luci-i18n-nssecm-zh-cn | GPL-3.0-only |
+| 3 | NS-SECM | luci-app-nssecm | Arthur97172/luci-app-nssecm | 1.1.1-r1 | luci-i18n-nssecm-zh-cn | GPL-3.0-only |
 | 4 | 在线升级 | luci-app-online-upgrade | Arthur97172/luci-app-online-upgrade | 1.1.6-r1 | luci-i18n-online-upgrade-zh-cn | GPL-2.0-only |
 | 5 | 订阅存储 | luci-app-substore | Arthur97172/luci-app-substore | 2.9.2-r1 | luci-i18n-substore-zh-cn | 未声明 |
 | 6 | 任务计划 | luci-app-tasks | Arthur97172/luci-app-tasks | 1.2.2-r1 | luci-i18n-tasks-zh-cn | GPL-3.0-only |

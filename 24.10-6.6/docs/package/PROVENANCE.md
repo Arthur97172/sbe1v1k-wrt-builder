@@ -398,13 +398,23 @@ fwmark 冲突等），`passwall-packages` 分支头前进到 `f28b7754`（只动
 （24.10 / 25.12-6.12 / 25.12-6.18）本地编译均 PASS（`luci-app-nssecm_1.1.0-r1`、
 `luci-app-passwall_26.12.1-r1`）；镜像未重编、未上机验证（`NOT TESTED`；后续 `g3.5c` 镜像已包含并真机 PASS）。
 
+2026-12-08（用户要求更新两包）：`nssecm` `1.1.0-r1` → `1.1.1-r1`
+（`59e6bfcf` → `276c2059`；卸载钩子不再删除 `/etc/config/ecm`——该文件属
+Qualcomm ECM kmod 配置，卸载 LuCI 插件不应连带清理；`ucitrack restart` 与
+延迟 `rpcd restart`（登出）保留），`passwall` 从 tag `26.12.1-1` 跟到 `main`
+头 `74103b6b`（两个提交：LuCI 支持自定义 GitHub 代理地址；默认规则 URL 由
+jsdelivr 改为 GitHub releases；`PKG_VERSION` 仍为 `26.12.1`）。`passwall-packages`
+未变（`f28b7754`）。三线 pin 文件已改（24.10 的 `upstream-pins.conf` 与
+`thirdparty-feeds.conf`，两条 25.12 线的 `thirdparty-pins.conf`）；本地编译与
+真机 `NOT TESTED`；24.10 需以 `publish=true` 重发 `sources-vN` 才会进入镜像。
+
 | 应用 | 远端（`https://github.com/Arthur97172/…`） | **固定 SHA** | 提交时间 | 提交标题 | 许可证 | 本地体积 |
 |---|---|---|---|---|---|---|
 | `luci-app-substore` | `luci-app-substore` | `faaa890c69fb95544b015bcdb0696a04f7f75274` | 2026-12-03T00:02:24Z | `fix(ucode): 不再依赖 math.floor/ceil/isinf，兼容旧版 ucode（2.9.2-r1）`（tag `2.9.2-r1`） | GPL-3.0-or-later（`LICENSE`；Makefile 未设 `PKG_LICENSE`） | 1.0 MB |
 | `luci-app-fcc` | `luci-app-fcc` | `bbedf062ecd5f4795674fd9ba8c1e9a7ac555b55` | 2026-11-08T13:03:42Z | `Let Ctrl+V paste into the Web Console and its browser window`（tag `1.2.4-r1`） | GPL-3.0（`LICENSE`） | 2.6 MB |
 | `luci-app-online-upgrade` | `luci-app-online-upgrade` | `e5ed692b61710edcdf034e2f3aea7af275ab6b39` | 2026-11-29T05:43:14Z | `docs: 修正 apk 的 PKG_UPGRADE 说明`（tag `1.1.6-r1`） | GPL-2.0-only（`LICENSE`；上游原作为 gooyjq） | 504 KB |
 | `luci-app-ledfancontrol` | `luci-app-ledfancontrol` | `9dd7650369639b5fa37747765e3de18916265525` | 2026-11-29T03:49:00Z | `卸载恢复通用化：快照每颗灯的全部可写属性`（tag `1.2.0-r1`） | GPL-3.0-only（`LICENSE`） | 400 KB |
-| `luci-app-nssecm` | `luci-app-nssecm` | `59e6bfcfd791dda1f032ae1148cbaec71bf5c7e5` | 2026-12-02T23:15:57Z | `README: replace screenshot with the correct page`（tag `1.1.0-r1`；前一提交为卸载清理与 1.1.0 版本号） | GPL-3.0-only（`LICENSE`） | 928 KB |
+| `luci-app-nssecm` | `luci-app-nssecm` | `276c2059304ef1d3f8fb547f74e836c437cc580c` | 2026-12-08T10:53:26Z | `nssecm: keep /etc/config/ecm on uninstall, bump to 1.1.1-r1`（tag `1.1.1-r1`；卸载保留 ECM 配置） | GPL-3.0-only（`LICENSE`） | 284 KB |
 | `luci-app-tasks` | `luci-app-tasks` | `9845b39b6ea2b0295ff4a327a6cbebc1c9c06b02` | 2026-12-05T11:59:07Z | `Install the init script under a package-specific name`（tag `1.2.2-r1`，`PKG_VERSION 1.2.2`） | GPL-3.0-only（`LICENSE`；`PKG_LICENSE` 同） | 492 KB |
 | `luci-app-smartnetpilot` | `luci-app-smartnetpilot` | `486f8b8e212bfe39538c5eeb9a50b0cd982bf72d` | 2026-12-05T10:04:24Z | `fix: order the radio tabs by radio name`（tag `1.2.8-r1`） | GPL-3.0-only（`LICENSE`） | 860 KB |
 | `luci-app-corestatus` | `luci-app-corestatus` | `fb9de6159b0a31c052800c5b99fa830f039ff7c6` | 2026-12-06T01:01:05Z | `Merge branch 'rename-core-monitoring'`（tag `v1.0.5`，`PKG_VERSION 1.0.5`） | GPL-3.0-only（`LICENSE`；Makefile `PKG_LICENSE` 同） | 484 KB |
@@ -529,7 +539,7 @@ mosdns 前端（`luci-app-mosdns` + `geo2txt`）源码构建，mosdns 后端本�
 
 | 目录 | 远端 | **固定 commit** | 提交时间 | 提交标题 | 许可证 |
 |---|---|---|---|---|---|
-| `openwrt-passwall` | `Openwrt-Passwall/openwrt-passwall` | `7b42a315d8cf94790cc2f6cac0db530f2ad6e453` | 2026-12-01T23:09:29+08:00 | `luci: bump 26.12.1`（tag `26.12.1-1`） | GPL-3.0（`LICENSE`；Makefile 头声明 GPLv3） |
+| `openwrt-passwall` | `Openwrt-Passwall/openwrt-passwall` | `74103b6b1f790a7afa64f8bf4bcd0a4030e4df0e` | 2026-12-03T00:11:04+08:00 | `luci: support custom GitHub proxy URLs`（`main` 头，领先 tag `26.12.1-1` 两个提交；`PKG_VERSION` 仍 `26.12.1`；默认规则 URL 改 GitHub releases） | GPL-3.0（`LICENSE`；Makefile 头声明 GPLv3） |
 | `openwrt-passwall-packages` | `Openwrt-Passwall/openwrt-passwall-packages` | `f28b775478a55e041d4316f9298707988fdfe6d7` | 2026-12-02T01:11:52+08:00 | `sing-box: update to 1.14.7 (#790)`（仓库无版本 tag，取 `main` 分支头；2026-12-03 刷新，7 个入选包内容未变） | 逐包声明（见下表）；仓库无顶层 `LICENSE` |
 | `OpenWrt-nikki` | `nikkinikki-org/OpenWrt-nikki` | `78e1a751d55ed0762811f054ee699049473da7b8` | 2026-10-14T17:11:28+08:00 | `fix: do not restart cron service after crontab changed` | GPL-3.0（`LICENSE`） |
 | `OpenClash` | `vernesong/OpenClash` | `e553e82e01c697aefbe1555261a503f425e00ccd` | 2026-10-11T13:10:57+08:00 | `0.48.002` | **MIT**（`LICENSE`，Copyright 2019-2026 vernesong） |
@@ -628,7 +638,7 @@ commit”。标记行本身不要删改，否则脚本会报错退出。
 | `apps/luci-app-fileassistant` | `f06c60e464e71583b3b0e221703e147c647bee30` | 2.1.0-r1（tag；ucode 后端，+ucode +ucode-mod-fs；GPL-3.0-only） |
 | `apps/luci-app-ledfancontrol` | `9dd7650369639b5fa37747765e3de18916265525` | 1.2.0-r1（tag；PKG_VERSION 1.2.0；2026-11-29 刷新） |
 | `apps/luci-app-meshassistant` | `e25c510acd9492a7d42202fbf3bc989edf855170` | 2.9.7-r1（tag；Argon 主题下警告框按卡片内边距缩回，不再左右顶格；含 2.9.6 的运行日志/占位 BSSID 修复、2.9.5 的 MLO 能力门控与 2.9.4 的 bat0 补回；2026-12-07 刷新） |
-| `apps/luci-app-nssecm` | `59e6bfcfd791dda1f032ae1148cbaec71bf5c7e5` | 1.1.0-r1（tag；卸载时清 ECM 配置并登出） |
+| `apps/luci-app-nssecm` | `276c2059304ef1d3f8fb547f74e836c437cc580c` | 1.1.1-r1（tag；卸载时保留 /etc/config/ecm，仍重启 ucitrack 并登出；2026-12-08 刷新） |
 | `apps/luci-app-online-upgrade` | `e5ed692b61710edcdf034e2f3aea7af275ab6b39` | 1.1.6-r1（tag；PKG_VERSION 1.1.6；2026-11-29 刷新） |
 | `apps/luci-app-oxidns` | `d98211bc4dbd6cacabda714461dc0dc96424db3e` | v1.5.8（tag；PKG_VERSION 1.5.8；内联提示框收在分区内；2026-11-28 刷新） |
 | `apps/luci-app-smartnetpilot` | `486f8b8e212bfe39538c5eeb9a50b0cd982bf72d` | 1.2.8-r1（tag；无线页签按 radio 名排序；2026-12-05 刷新） |
@@ -639,7 +649,7 @@ commit”。标记行本身不要删改，否则脚本会报错退出。
 | `repo mosdns-luci` | `dbdd91ab8ac8b079b6a3ca1a48d99e970d17111b` | thirdparty/luci-app-mosdns |
 | `repo nikki` | `78e1a751d55ed0762811f054ee699049473da7b8` | thirdparty/OpenWrt-nikki |
 | `repo openclash` | `e553e82e01c697aefbe1555261a503f425e00ccd` | thirdparty/OpenClash |
-| `repo passwall` | `7b42a315d8cf94790cc2f6cac0db530f2ad6e453` | thirdparty/openwrt-passwall |
+| `repo passwall` | `74103b6b1f790a7afa64f8bf4bcd0a4030e4df0e` | thirdparty/openwrt-passwall（main 头，领先 tag 26.12.1-1 两提交；PKG_VERSION 仍 26.12.1） |
 | `repo passwall-packages` | `f28b775478a55e041d4316f9298707988fdfe6d7` | thirdparty/openwrt-passwall-packages |
 | `repo poweroff` | `05f8ac3e8bfc6c176efe7648959cb816cf555b51` | thirdparty/luci-app-poweroff |
 <!-- pins:end -->
