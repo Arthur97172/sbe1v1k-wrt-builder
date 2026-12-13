@@ -34,7 +34,8 @@
   （6G 当时因固件 regdb 未启用信道不可用，S3d 起三频含 6G 已真机 PASS）。详见
   `docs/S1B-DEVICE-TEST-2026-11-22.md`；重启复验待批准。
 - 插件栈（2026-11-22 按用户要求对齐 25.12-6.12）：18 个插件（2026-11-28
-  增至 19，加入 `luci-app-fileassistant`）、官方 LuCI 页/WireGuard、工具与
+  增至 19，加入 `luci-app-fileassistant`；2026-12-13 增至 20，加入
+  `luci-app-sysdashboard`）、官方 LuCI 页/WireGuard、工具与
   运行时全部写入种子与 `build/thirdparty-pins.conf`；`fetch-plugins.sh
   --dry-run` 当时 18 个仓库全部 same、`check-packages.sh seed` 107 项 PASS。与 6.12 的差异只在 `sbe-wifi-firmware`（6.18 用上游固件）；
   QSDK 组件从 S3d 起随镜像提供（见下条）。
@@ -107,7 +108,7 @@
 ├── build/
 │   ├── config-seed/ipq95xx-askey-sbe1v1k.seed   # 目标/设备/LuCI/插件选择
 │   ├── required-packages.txt                    # 必装/可选/必禁唯一清单
-│   ├── thirdparty-pins.conf                     # 19 个插件的仓库与 pin
+│   ├── thirdparty-pins.conf                     # 20 个插件的仓库与 pin
 │   └── sbe1v1k-build.sh                         # make 包装（定位装配树）
 ├── docs/
 │   ├── PLAN-2026-11-22.md                       # 阶段计划与判据

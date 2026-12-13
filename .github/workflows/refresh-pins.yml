@@ -43,7 +43,7 @@ env:
 jobs:
   refresh:
     runs-on: ubuntu-24.04
-    # 25.12 两条线首次运行要冷取 19 个仓库的 blobless 缓存（6.18 复用 6.12
+    # 25.12 两条线首次运行要冷取 20 个仓库的 blobless 缓存（6.18 复用 6.12
     # 的缓存，只增量 fetch），比单线慢，留足余量。
     timeout-minutes: 60
     permissions:

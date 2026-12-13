@@ -85,7 +85,7 @@ jobs:
 
       - name: Prepare build tree
         env:
-          # 18 个插件在 prepare-tree.sh 内部安装：默认每次构建解析各仓库最新
+          # 20 个插件在 prepare-tree.sh 内部安装：默认每次构建解析各仓库最新
           # 版本 tag（不改写仓库里的 pin 文件），实际提交写进 .sbe-plugins.tsv。
           # CI 用严格模式：远端不可达/分叉时直接失败，避免“以为在跟新”。
           SBE_PLUGIN_MODE: ${{ inputs.plugin_mode || 'latest' }}

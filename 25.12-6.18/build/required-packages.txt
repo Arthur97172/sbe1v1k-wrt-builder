@@ -80,10 +80,11 @@ liblucihttp-lua
 ucode-mod-lua
 ucode-mod-fs
 ucode-mod-math
+ucode-mod-uloop
 jsonfilter
 libacl
 
-# --- 13 个自维护应用 -------------------------------------------------------
+# --- 14 个自维护应用 -------------------------------------------------------
 luci-app-fcc
 ?luci-i18n-fcc-zh-cn
 luci-app-ledfancontrol
@@ -120,6 +121,8 @@ luci-app-turboacc
 ?luci-i18n-turboacc-zh-cn
 luci-app-fileassistant
 ?luci-i18n-fileassistant-zh-cn
+luci-app-sysdashboard
+?luci-i18n-sysdashboard-zh-cn
 
 # --- PassWall --------------------------------------------------------------
 luci-app-passwall

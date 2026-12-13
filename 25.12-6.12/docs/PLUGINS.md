@@ -1,6 +1,6 @@
 # 25.12-6.12 第三方插件清单与来源
 
-本文件是 `build/thirdparty-pins.conf` 的人读版本：19 个插件、19 个仓库的
+本文件是 `build/thirdparty-pins.conf` 的人读版本：20 个插件、20 个仓库的
 来源、布局、中文包、运行时依赖与风险。机器可读的唯一来源仍是
 `thirdparty-pins.conf`；包是否真的进了镜像由 `build/required-packages.txt`
 与 `scripts/ci/check-packages.sh` 反查（见 README「必装包反查」）。
@@ -99,6 +99,23 @@
   自定义 GitHub 代理地址；默认规则 URL 由 jsdelivr 改为 GitHub releases；
   `PKG_VERSION` 仍为 `26.12.1`）。`passwall-packages` 未变（`f28b775`）。
   三线 pin 同一提交；本地编译与真机 NOT TESTED。
+- 2026-12-13（用户要求核全表 + 新增 sysdashboard，三线）：`nssecm` 1.1.1-r1 →
+  1.2.1-r1（新增运行状态与按设备引擎门控；卸载仍保留 `/etc/config/ecm`）、
+  `meshassistant` 2.9.7-r1 → 3.0.0-r4（tag；PKG_VERSION 3.0.1；2.9.8 快速漫游
+  方式与漫游诊断、2.9.9 修复重启后服务器有线回程失效、3.0.0 修复无无线射频
+  设备的 TypeError，3.0.1 让无无线射频警告在各主题下与按钮警告对齐；依赖不变）、`passwall` 从 `74103b6` 跟到 `main` 头 `743a3666`（再五个
+  提交：Xray mux 迁到 Multiplex、LAN IP 自动直连开关、leastLoad maxRTT、DNS
+  动态 nftset 更新性能；`PKG_VERSION` 仍 26.12.1）、`passwall-packages` 分支头
+  前进到 `21737c8`（只动 sing-box/geoip/geosite，6 个入选包内容未变）、
+  `nikki` v1.26.2 → v1.27.0（mihomo-meta v1.19.35）、`argon` v3.2.0 → v3.2.1。
+  新增自维护插件 `luci-app-sysdashboard` 1.1.1-r1（ucode 后端 + LuCI JS 前端，
+  依赖 `+luci-base +rpcd-mod-luci +rpcd-mod-file +ucode +ucode-mod-fs
+  +ucode-mod-ubus +ucode-mod-uloop`，中文包 `luci-i18n-sysdashboard-zh-cn`，
+  GPL-3.0-only）。三线 pin 同一提交；编译与镜像以 CI 全量构建为准。
+- 2026-12-13（同日第二轮，用户要求跟进两包）：`meshassistant` 上游把 3.0.1 的
+  发布提交重新打为 tag `3.0.1-r1`（与 `3.0.0-r4` 同一提交 `8726b43a`，代码无
+  变化，pin 只更新 tag 名）；`sysdashboard` 1.1.1-r1 → 1.1.2-r1（`f95fd65` →
+  `c74f55f`；重启/关机对话框 15 秒后自动关闭，依赖未变）。三线 pin 同一提交。
 - 第三方插件授权状态统一记 `LICENSE_REVIEW_REQUIRED`：即使 Makefile 里写了
   `PKG_LICENSE`，也尚未做过随镜像公开分发的法务确认。自维护包按各自
   `PKG_LICENSE` 记录。
@@ -106,13 +123,13 @@
   新版本插件在 SBE1V1K 上的运行时表现。（例外：MESH助手 2.9.6-r1 已于
   2026-12-06 三线真机验证，见上面 changelog；其余插件仍按此口径。）
 
-## 一、19 个插件总表
+## 一、20 个插件总表
 
 | # | 插件 | 包名 | 仓库（owner/repo） | 版本实测 | 中文包 | 授权 |
 |---|---|---|---|---|---|---|
 | 1 | FCC 加速 | luci-app-fcc | Arthur97172/luci-app-fcc | 1.2.4-r1 | luci-i18n-fcc-zh-cn | GPL-3.0 |
 | 2 | LED 风扇控制 | luci-app-ledfancontrol | Arthur97172/luci-app-ledfancontrol | 1.2.0-r1 | luci-i18n-ledfancontrol-zh-cn | GPL-3.0-only |
-| 3 | NS-SECM | luci-app-nssecm | Arthur97172/luci-app-nssecm | 1.1.1-r1 | luci-i18n-nssecm-zh-cn | GPL-3.0-only |
+| 3 | NS-SECM | luci-app-nssecm | Arthur97172/luci-app-nssecm | 1.2.1-r1 | luci-i18n-nssecm-zh-cn | GPL-3.0-only |
 | 4 | 在线升级 | luci-app-online-upgrade | Arthur97172/luci-app-online-upgrade | 1.1.6-r1 | luci-i18n-online-upgrade-zh-cn | GPL-2.0-only |
 | 5 | 订阅存储 | luci-app-substore | Arthur97172/luci-app-substore | 2.9.2-r1 | luci-i18n-substore-zh-cn | 未声明 |
 | 6 | 任务计划 | luci-app-tasks | Arthur97172/luci-app-tasks | 1.2.2-r1 | luci-i18n-tasks-zh-cn | GPL-3.0-only |
@@ -120,17 +137,18 @@
 | 8 | 核心状态 | luci-app-corestatus | Arthur97172/luci-app-corestatus | 1.0.5-r1 | luci-i18n-corestatus-zh-cn | GPL-3.0-only |
 | 9 | OxiDNS | luci-app-oxidns | Arthur97172/luci-app-oxidns | 1.5.8-r1 | luci-i18n-oxidns-zh-cn | GPL-3.0-or-later |
 | 10 | 关机 | luci-app-poweroff | Arthur97172/luci-app-poweroff | 1.0.0-r1 | luci-i18n-poweroff-zh-cn | GPL-3.0-only |
-| 11 | Mesh 助手 | luci-app-meshassistant | Arthur97172/luci-app-meshassistant | 2.9.7-r1 | luci-i18n-meshassistant-zh-cn | GPL-3.0-only |
+| 11 | Mesh 助手 | luci-app-meshassistant | Arthur97172/luci-app-meshassistant | 3.0.1-r1（PKG_VERSION 3.0.1） | luci-i18n-meshassistant-zh-cn | GPL-3.0-only |
 | 12 | TurboACC | luci-app-turboacc | Arthur97172/luci-app-turboacc | 1.3.2-r1 | luci-i18n-turboacc-zh-cn | GPL-3.0-only |
 | 13 | 文件助手 | luci-app-fileassistant | Arthur97172/luci-app-fileassistant | 2.1.0-r1 | luci-i18n-fileassistant-zh-cn | GPL-3.0-only |
-| 14 | PassWall | luci-app-passwall | Openwrt-Passwall/openwrt-passwall | 26.12.1-r1 | luci-i18n-passwall-zh-cn | LICENSE_REVIEW_REQUIRED |
-| 15 | Nikki | luci-app-nikki | nikkinikki-org/OpenWrt-nikki | 1.26.2-r1 | luci-i18n-nikki-zh-cn | LICENSE_REVIEW_REQUIRED |
-| 16 | OpenClash | luci-app-openclash | vernesong/OpenClash | 0.48.002 | 无独立包（自带 .lmo） | LICENSE_REVIEW_REQUIRED |
-| 17 | Argon 主题 | luci-theme-argon | jerrykuku/luci-theme-argon | 3.2.0-r20261124 | luci-i18n-argon-config-zh-cn | LICENSE_REVIEW_REQUIRED |
-| 18 | Argon 设置 | （并入 luci-theme-argon） | 同上 | — | 同上 | 同上 |
-| 19 | mosdns | luci-app-mosdns + mosdns（+ geo2txt） | sbwml/luci-app-mosdns | 1.7.15-r1 / 5.3.4-r15 | luci-i18n-mosdns-zh-cn | LICENSE_REVIEW_REQUIRED |
+| 14 | 系统仪表盘 | luci-app-sysdashboard | Arthur97172/luci-app-sysdashboard | 1.1.2-r1 | luci-i18n-sysdashboard-zh-cn | GPL-3.0-only |
+| 15 | PassWall | luci-app-passwall | Openwrt-Passwall/openwrt-passwall | 26.12.1-r1 | luci-i18n-passwall-zh-cn | LICENSE_REVIEW_REQUIRED |
+| 16 | Nikki | luci-app-nikki | nikkinikki-org/OpenWrt-nikki | 1.27.0-r1 | luci-i18n-nikki-zh-cn | LICENSE_REVIEW_REQUIRED |
+| 17 | OpenClash | luci-app-openclash | vernesong/OpenClash | 0.48.002 | 无独立包（自带 .lmo） | LICENSE_REVIEW_REQUIRED |
+| 18 | Argon 主题 | luci-theme-argon | jerrykuku/luci-theme-argon | 3.2.1-r20261208 | luci-i18n-argon-config-zh-cn | LICENSE_REVIEW_REQUIRED |
+| 19 | Argon 设置 | （并入 luci-theme-argon） | 同上 | — | 同上 | 同上 |
+| 20 | mosdns | luci-app-mosdns + mosdns（+ geo2txt） | sbwml/luci-app-mosdns | 1.7.15-r1 / 5.3.4-r15 | luci-i18n-mosdns-zh-cn | LICENSE_REVIEW_REQUIRED |
 
-合计：13 个自维护应用 + 6 组第三方仓库。带出的后端/内核包
+合计：14 个自维护应用 + 6 组第三方仓库。带出的后端/内核包
 （xray-core、sing-box、mihomo-meta、mosdns、geo2txt 等）见第四节。
 
 ## 二、布局与安装方式
@@ -140,7 +158,7 @@
 
 | 仓库 | 包目录 | 说明 |
 |---|---|---|
-| 13 个自维护 | 仓库根（`.`） | 根目录就是包目录，`po/zh_Hans` 齐全 |
+| 14 个自维护 | 仓库根（`.`） | 根目录就是包目录，`po/zh_Hans` 齐全 |
 | openwrt-passwall | `luci-app-passwall/` | 根下只有这一个包 |
 | openwrt-passwall-packages | `chinadns-ng`、`dns2socks`、`ipt2socks`、`shadowsocksr-libev`、`simple-obfs`、`tcping` | 6 个子目录子集，不整仓安装 |
 | OpenWrt-nikki | `nikki/`、`luci-app-nikki/`、`mihomo-meta/` | mihomo-meta 从源码用树内 golang 编译 |
@@ -175,7 +193,7 @@
 
 ## 四、按插件的依赖与风险
 
-### 13 个自维护应用
+### 14 个自维护应用
 
 Makefile 的 `LUCI_DEPENDS` 决定运行时依赖，defconfig 自动带入；seed 里
 显式写出的只是其中「不写就可能被静默丢弃」的部分（lua 运行时、ucode、
@@ -196,8 +214,9 @@ mesh 的 batman 组件等），便于反查。
 | meshassistant | kmod-cfg80211、batctl-default、kmod-batman-adv、dawn、bash、luci-proto-batman-adv、socat、flock、iw | ucode | `+iw` 由 `iw-full` 的 PROVIDES 满足；`iw` 与 `iw-full` 只能装一个，seed 显式关 `iw` |
 | turboacc | firewall4、ucode、ucode-mod-fs、ucode-mod-uci、ucode-mod-ubus | ucode | 无 |
 | fileassistant | luci-base、ucode、ucode-mod-fs | ucode | 无 |
+| sysdashboard | luci-base、rpcd-mod-luci、rpcd-mod-file、ucode、ucode-mod-fs、ucode-mod-ubus、ucode-mod-uloop | ucode 后端 + LuCI JS 前端 | 采样 /proc、/sys 与 ubus；依赖均为镜像既有组件 |
 
-### PassWall 家族（第 14 项）
+### PassWall 家族（第 15 项）
 
 - `luci-app-passwall` 只取 UI 包；`INCLUDE_Xray`、`INCLUDE_SingBox`、
   `INCLUDE_Simple_Obfs`、`INCLUDE_ShadowsocksR_Libev_Client` 打开，其余
@@ -213,7 +232,7 @@ mesh 的 batman 组件等），便于反查。
 - 风险：上游改 `INCLUDE_*` 符号名时，`check-packages.sh config` 会在
   defconfig 后指名失败；修 seed 即可，不影响其他插件。
 
-### Nikki / mihomo（第 15 项）
+### Nikki / mihomo（第 16 项）
 
 - 三个包：`nikki`（后端）、`luci-app-nikki`（UI）、`mihomo-meta`
   （mihomo 内核，`PROVIDES mihomo`，是 DEFAULT_VARIANT）。
@@ -222,7 +241,7 @@ mesh 的 batman 组件等），便于反查。
 - 风险：新版 mihomo 可能要求比 25.12 自带更新的 Go。失败时的回退是禁用
   nikki 三项，passwall 的 xray/sing-box 覆盖同类功能。
 
-### OpenClash（第 16 项）
+### OpenClash（第 17 项）
 
 - 只有 `luci-app-openclash` 一个包；不捆绑内核，运行时由 Web UI 下载。
 - 依赖 `ruby` + `ruby-yaml`（配置解析脚本）。`CONFIG_RUBY_ENABLE_YJIT` 明确
@@ -230,7 +249,7 @@ mesh 的 batman 组件等），便于反查。
 - 中文没有独立包：`.lmo` 由包内工具直接编译安装。
 - 风险：ruby 3.4 在 25.12 的构建问题；失败时回退为禁用 openclash + ruby。
 
-### Argon 主题（第 17/18 项）
+### Argon 主题（第 18/19 项）
 
 - `luci-theme-argon` v3 起把设置页并入主题包，仓库里的
   `compat/luci-app-argon-config/` 只是空迁移包，与主题包文件冲突。
@@ -239,7 +258,7 @@ mesh 的 batman 组件等），便于反查。
 - 中文包 `luci-i18n-argon-config-zh-cn` 随主题包安装。
 - 风险：上游若把 compat 目录改回实体包，重名检查/seed 断言会先失败。
 
-### mosdns（第 19 项，2026-11-15 取代 bandix）
+### mosdns（第 20 项，2026-11-15 取代 bandix）
 
 - 一个仓库三个包：`mosdns`（后端，Go 源码）、`luci-app-mosdns`（UI，含
   `po/zh_Hans`，生成 `luci-i18n-mosdns-zh-cn`）、`geo2txt`（geosite/geoip

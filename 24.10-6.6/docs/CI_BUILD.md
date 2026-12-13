@@ -31,7 +31,7 @@
 ### 1.1 插件“跟最新”的闭环
 
 `refresh-pins.yml`（每周一 04:23 UTC + 手动；2026-11-28 起三条线共用）跑
-`scripts/ci/refresh-pins.sh --apply`：按用户 2026-11-07 选定的口径把 12 个自维护
+`scripts/ci/refresh-pins.sh --apply`：按用户 2026-11-07 选定的口径把 13 个自维护
 插件与 7 个第三方仓库解析到
 **最新 release tag**（无版本 tag 的退回默认分支头；最新 tag 相对当前 pin 是
 behind/diverged 时保持不动，**绝不回退**），只改写 commit 字段与 `PROVENANCE.md`
