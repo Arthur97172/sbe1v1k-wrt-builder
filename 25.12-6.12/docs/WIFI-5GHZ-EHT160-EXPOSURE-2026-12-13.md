@@ -27,3 +27,10 @@
 2026-12-13.md`；两线共享 `mac.c` 中相同的 vdev start DFS 参数代码
 （6.12 在 `mac.c:10636-10646`），若该假设成立需两线同语义落地。
 任何真机验证需用户单独批准。
+
+2026-12-22 更新：H1 已由 6.18 真机验证确证（E1 ch52/EHT160 正常，C1 一行
+修复 ch36/EHT160 10 分钟 PASS，见
+`25.12-6.18/docs/WIFI-5GHZ-EHT160-C1-VERIFICATION-2026-12-22.md`）。
+6.12 线已同步同语义补丁 `25.12-6.12/patches/0051-wifi-ath12k-set-chan-
+radar-when-chandef-needs-dfs.patch`（内层 111，`mac.c:10632`），
+25.12-6.12 待真机验证。

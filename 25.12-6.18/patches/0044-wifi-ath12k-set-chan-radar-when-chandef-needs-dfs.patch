@@ -1,0 +1,54 @@
+From: SBE1V1K build <noreply@example.invalid>
+Subject: [PATCH] wifi: ath12k: set chan_radar when the chandef requires DFS
+
+在 mac80211 backports 的 ath12k/ 补丁目录新增 111：AP 模式 vdev start 时，
+若 chandef 任一段落在 DFS（如 ch36/EHT160 上 80 在 5250-5330 MHz），
+mac80211 会设置 chanctx radar_enabled 并要求 CAC；原代码只按主信道
+flags 设置 arg.chan_radar，固件只收到 WMI_CHAN_INFO_DFS_FREQ2 而没有
+WMI_CHAN_INFO_DFS。C1 修复把 ctx->radar_enabled 并入 chan_radar，
+让固件走已验收的 DFS 路径。ch36/EHT80、2.4G、6G 组合不受影响。
+
+真机验证（2026-12-22，ch36/EHT160）：CAC 后 10 分钟健康，runtime NF
+-94..-98、零 warm reset、CCA 正常；结果见
+25.12-6.18/docs/WIFI-5GHZ-EHT160-C1-VERIFICATION-2026-12-22.md。
+
+diff -ruN a/package/kernel/mac80211/patches/ath12k/111-wifi-ath12k-set-chan-radar-when-chandef-needs-dfs.patch b/package/kernel/mac80211/patches/ath12k/111-wifi-ath12k-set-chan-radar-when-chandef-needs-dfs.patch
+--- a/package/kernel/mac80211/patches/ath12k/111-wifi-ath12k-set-chan-radar-when-chandef-needs-dfs.patch	1970-01-01 00:00:00.000000000 +0000
++++ b/package/kernel/mac80211/patches/ath12k/111-wifi-ath12k-set-chan-radar-when-chandef-needs-dfs.patch	2026-12-22 14:05:33.394100911 +0000
+@@ -0,0 +1,36 @@
++From: SBE1V1K build <noreply@example.invalid>
++Subject: [PATCH] wifi: ath12k: set chan_radar when the chandef requires DFS
++
++For AP mode ath12k_mac_vdev_start_restart() currently sets WMI_CHAN_INFO_DFS
++only from the primary channel flags, while WMI_CHAN_INFO_DFS_FREQ2 comes
++from ctx->radar_enabled.  With a non-DFS primary channel inside a chandef
++that still spans DFS (ch36 / EHT160: 5170-5330 MHz, upper 80 MHz in
++5250-5330 MHz), mac80211 requires DFS/CAC for the whole chandef and sets
++ctx->radar_enabled, but the firmware receives only DFS_FREQ2 without DFS.
++That is the only configuration in which this bit combination occurs; on
++the QCN9274 firmware it makes CCA stick at ~99% with no TX/RX frames.
++
++Include ctx->radar_enabled in chan_radar so the firmware gets the DFS bit
++whenever any channel in the chandef requires radar detection.  ch36/EHT80
++and 2.4 GHz/6 GHz chandefs remain unchanged (radar_enabled is false).
++
++--- a/drivers/net/wireless/ath/ath12k/mac.c
+++++ b/drivers/net/wireless/ath/ath12k/mac.c
++@@ -11395,8 +11395,15 @@
++ 		arg.ssid_len = ahvif->u.ap.ssid_len;
++ 		arg.hidden_ssid = ahvif->u.ap.hidden_ssid;
++ 
++-		/* For now allow DFS for AP mode */
++-		arg.chan_radar = !!(chandef->chan->flags & IEEE80211_CHAN_RADAR);
+++		/* For now allow DFS for AP mode.  A non-DFS primary channel can
+++		 * still be part of a chandef that spans DFS (e.g. ch36/EHT160 with
+++		 * its upper 80 MHz in 5250-5330 MHz); mac80211 marks the chanctx
+++		 * radar_enabled whenever any channel in the chandef requires DFS.
+++		 * Pass that to firmware as WMI_CHAN_INFO_DFS as well, otherwise it
+++		 * only sees DFS_FREQ2 and wedges CCA on this combination.
+++		 */
+++		arg.chan_radar = !!(chandef->chan->flags & IEEE80211_CHAN_RADAR) ||
+++				 ctx->radar_enabled;
++ 
++ 		arg.freq2_radar = ctx->radar_enabled;
++ 
