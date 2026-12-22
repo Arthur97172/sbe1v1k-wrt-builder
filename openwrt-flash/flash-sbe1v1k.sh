@@ -22,6 +22,7 @@ LAN_HOST_IP="192.168.1.2"
 LAN_PREFIX=24
 
 FIRMWARE_DIR_NAME="firmware"
+BACKUP_DIR="$SCRIPT_DIR/backups"
 
 DRY_RUN=0
 OPT_IFACE=""
@@ -116,10 +117,12 @@ SBE1V1K 恢复模式刷机脚本（Linux）
   4. 本机临时配置 $RECOVERY_HOST_IP/$RECOVERY_PREFIX，提供 DHCP+TFTP
      路由器：断电 → 按住 Reset → 上电 → 约 12 秒后松手
   5. 等待恢复系统上线（恢复阶段固定用 $DEVICE_IP），上传固件并做双端 sha256 校验
-  6. 确认后执行 sysupgrade -F -n（不保留配置）
-  7. 等待新固件启动并核对指纹（新固件的管理地址见 --device-ip）
-  8. 可选：清空 overlay 并恢复出厂设置（不执行不影响刷机结果）
-  9. 恢复本机网络配置
+  6. 确认后改写 p17（APPSBLENV）启动环境变量：备份原值并切到 do_boot 直启
+     路径，绕过原厂 bootipq/dualimg 签名校验（失败时 TFTP 兜底回恢复系统）
+  7. 执行 sysupgrade -F -n（不保留配置）
+  8. 等待新固件启动并核对指纹（新固件的管理地址见 --device-ip）
+  9. 可选：清空 overlay 并恢复出厂设置（不执行不影响刷机结果）
+ 10. 恢复本机网络配置
 
 退出后如需保留本机地址（排查用）: KEEP_NET=1 sudo $0
 EOF
@@ -533,9 +536,10 @@ ${C_BLD}========================================================${C_RST}
   1. 本机临时地址 $RECOVERY_HOST_IP/$RECOVERY_PREFIX，提供 DHCP + TFTP
   2. 引导路由器进入恢复模式（RAM 系统，不写 eMMC）
   3. 通过 SSH 上传你选的固件并核对 sha256
-  4. 执行 sysupgrade -F -n（${C_YEL}不保留旧配置${C_RST}）
-  5. 重连新固件并核对指纹（假定管理地址 $TARGET_IP）
-  6. 可选：清空 overlay 并恢复出厂设置（不执行不影响刷机结果）
+  4. 备份并改写 p17 启动环境变量（绕过原厂 dualimg 回滚）
+  5. 执行 sysupgrade -F -n（${C_YEL}不保留旧配置${C_RST}）
+  6. 重连新固件并核对指纹（假定管理地址 $TARGET_IP）
+  7. 可选：清空 overlay 并恢复出厂设置（不执行不影响刷机结果）
 
 ${C_YEL}请先确认：${C_RST}
   - 路由器的 2.5G LAN1 口用网线直连本机所选网卡
@@ -686,6 +690,7 @@ main() {
     step "上传固件"
     if [ "$DRY_RUN" -eq 1 ]; then
         info "[演练] $TOOL push --local $local_ip --src $FW"
+        info "[演练] $TOOL bootenv --local $local_ip --mode openwrt --backup-dir $BACKUP_DIR"
         info "[演练] $TOOL sysupgrade --local $local_ip"
         post_stage_addr "$B_IFACE" "$TARGET_IP"
         info "[演练] $TOOL wait --host $post_dev_ip --local $post_local_ip --timeout 420s"
@@ -696,12 +701,17 @@ main() {
         "$TOOL" push --local "$local_ip" --src "$FW" || die "上传或校验失败，未做任何写入"
 
         printf '\n'
-        warn "下一步将执行 sysupgrade，写入 eMMC 并重启路由器"
+        warn "下一步将改写 p17 启动环境变量并执行 sysupgrade，写入 eMMC 并重启路由器"
         warn "使用 -n：${C_BLD}设备上的旧配置会全部丢失${C_RST}（Wi-Fi、密码、插件设置）"
         if ! ask_yes "确认开始刷写？"; then
-            info "已取消（设备仍处于恢复模式，断电重启即可恢复原固件）"
+            info "已取消（设备仍处于恢复模式，未改写任何配置）"
             exit 0
         fi
+
+        step "配置启动环境（p17 APPSBLENV）"
+        "$TOOL" bootenv --local "$local_ip" --mode openwrt --backup-dir "$BACKUP_DIR" \
+            || die "改写 p17 启动环境失败，未执行 sysupgrade"
+        ok "p17 已切到 OpenWrt do_boot 启动路径（原值已备份到 backups/）"
 
         step "刷写中"
         "$TOOL" sysupgrade --local "$local_ip" || die "sysupgrade 启动失败（设备可能未重启）"

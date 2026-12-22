@@ -11,6 +11,11 @@
 > 验收 PASS**（Linux 全链路：DHCP/TFTP 送入恢复系统 → 上传校验 →
 > `sysupgrade -F -n` → 新固件从 eMMC 启动，固件为 24.10-6.6 v142-2 CI 构建）。
 > 首次使用请预留时间，并阅读本文末尾的「失败排查」。
+>
+> 2026-12-22 更新（v1.3.0）：刷写前会自动读取/校验并备份 p17（APPSBLENV）启动
+> 环境变量，把它切到 `do_boot` 直启路径，绕过原厂 `bootipq`/`dualimg` 的签名
+> 校验与回滚（否则刷入的未签名 OpenWrt 重启后会被原厂镜像覆盖回去）。该手工
+> 流程已在新 SBE1V1K 上验证；v1.3.0 由工具自动执行。
 
 ---
 
@@ -144,6 +149,8 @@ sudo ./flash-sbe1v1k.sh
 - 临时给网卡加 `172.16.252.252/16` 并启动 DHCP+TFTP；
 - 恢复系统起来后换成 `192.168.1.2/24` 并加 `/32` 路由，确保多网卡时
   流量一定走这张网卡；
+- 刷写前读取并校验 p17 启动环境块，把原值备份到 `backups/`，再改写为
+  OpenWrt `do_boot` 启动路径（见第五节「启动路径切换」）；
 - 刷写后按新固件管理地址（默认 `192.168.1.1`，`--device-ip` 可改）切换本机
   地址（同网段 `.2`）与 `/32` 路由，再等待新系统上线；
 - 指纹核对通过后询问是否恢复出厂设置（可选）；
@@ -212,6 +219,59 @@ sudo ./flash-sbe1v1k.sh
 
 ---
 
+### 启动路径切换（p17 APPSBLENV，v1.3.0）
+
+原厂 U-Boot 的启动命令是 `bootcmd=aq_load_fw 0x0 && bootipq`。`bootipq` 会对
+活动槽位的 kernel/rootfs 做 Askey dualimg 签名校验；刷入未签名的 OpenWrt 后
+校验失败，dualimg 会用另一槽位仍保留的原厂镜像覆盖活动槽位并回到 Spectrum
+系统——表现就是「刷写成功，重启又变回原厂」。老机器此前手工改过 p17 环境变量
+所以不受影响，而新机器仍是原厂环境变量。
+
+v1.3.0 起，Linux/Windows 脚本在用户确认刷写后、`sysupgrade` 之前自动执行
+`sbe-flash-tool bootenv --mode openwrt`：
+
+1. 通过 SSH 读取 `/dev/mmcblk0p17`（256 KiB APPSBLENV），校验头部小端 CRC32；
+2. 原样备份到本机 `backups/p17-env-<时间>-original.bin`（权限 0600）。备份里
+   包含设备 MAC 等私密信息，只留在本机，不要提交到仓库或公开发布；
+3. 保留全部原有变量，只改三项（与 2026-12-22 手工验证值一致）：
+
+   ```
+   bootargs=console=ttyMSM0,115200n8 rootwait root=/dev/mmcblk0p27 cma=256M
+   do_boot=mmc read 0x44000000 0x00014022 0x3800; bootm 0x44000000
+   bootcmd=sleep 3; run do_boot; echo EMMC-FAILED; setenv ipaddr 172.16.252.100; setenv serverip 172.16.252.252; tftpboot 0x80000000 initramfs.itb; bootm 0x80000000
+   ```
+
+4. 重新计算 CRC32 后上传、`dd ... conv=fsync` 写入并 `sync`，再回读 p17 做
+   逐字节校验；任何一步失败都会中止，不执行 `sysupgrade`。
+
+`do_boot` 让 U-Boot 直接把 p25（`0:HLOS`）的 FIT 读到 `0x44000000` 并 `bootm`，
+不再调用 `bootipq`/dualimg；内核起不来时 `bootcmd` 末尾的 TFTP 兜底会回到
+恢复系统（需要本机仍在提供 `initramfs.itb`）。p17 已经是目标配置时再次刷写
+不会重复改写。
+
+**切回原厂系统**：仍通过恢复系统进入（本机 `192.168.1.2/24`、设备
+`192.168.1.1`，root 空密码），然后任选其一：
+
+```sh
+# 按标准原厂值改写：去掉 do_boot，bootcmd 恢复 aq_load_fw 0x0 && bootipq
+./bin/sbe-flash-tool_linux_amd64 bootenv --host 192.168.1.1 --local 192.168.1.2 \
+    --mode factory --backup-dir backups --reboot
+
+# 或者原样写回刷机前的备份文件
+./bin/sbe-flash-tool_linux_amd64 bootenv --host 192.168.1.1 --local 192.168.1.2 \
+    --restore-file backups/p17-env-<时间>-original.bin --backup-dir backups --reboot
+```
+
+重启后原厂 `bootipq`/dualimg 会启动原厂系统；若活动槽位里是未签名 OpenWrt，
+dualimg 会用备份槽的工厂镜像恢复活动槽（原厂镜像位于 p26/p28，刷写只改 p25/p27，
+不会动到它）。只改 p17 时也会先备份当前值；`--reboot` 可省略，改为稍后手动重启。
+
+> **注意**：`bootenv --mode factory` 使用标准原厂 `bootargs`/`bootcmd`；如果要
+> 逐字节恢复设备原先的环境块（例如设备有自定义变量），请用 `--restore-file`
+> 指定 `backups/` 里的原始备份。
+
+---
+
 ## 六、失败排查
 
 | 现象 | 大概率原因 / 处理 |
@@ -222,6 +282,8 @@ sudo ./flash-sbe1v1k.sh
 | `sha256 不一致` | 传输被干扰或磁盘读写出错，脚本会拒绝刷写；重跑即可 |
 | `sysupgrade 以非零状态退出` | 固件不适合本机（板名/格式不对）；换正确的 sysupgrade 固件 |
 | 刷完等不到新系统 | 还没换线（见第五节）；管理地址不是 `192.168.1.1` 时用 `--device-ip` 指定，或超时后现场输入；或固件起不来——**重新进入恢复模式重刷** |
+| 刷完重启回到原厂 Spectrum 系统 | 旧版工具没有改写 p17，原厂 `bootipq` 的 dualimg 校验把未签名 OpenWrt 回滚了；请使用 v1.3.0 及以上（刷写前会显示「配置启动环境（p17 APPSBLENV）」）。若仍出现，检查该步骤是否报错、以及 `bootenv` 备份文件中 `bootcmd` 是否为 `run do_boot` 路径 |
+| `bootenv` 报「环境块 CRC32 不符」或「环境项格式错误」 | p17 不是预期的 U-Boot 环境块或已损坏，工具不会写入；请勿用 `--restore-file` 写入非法文件，可先备份原始 p17 交回排查 |
 | 输入新管理地址后仍然等不到 | 网线不在新固件的 LAN 口上；确认地址拼写；换到 10G 口或 1G LAN 口再试 |
 | 刷完发现旧配置/旧文件还在 | `-n` 清不到 24.10 的尾部 overlay（见第一节末尾说明）；用脚本的「恢复出厂」选项，或 SSH 上去 `firstboot -y && reboot` |
 | 恢复出厂步骤报「未能自动验证」 | 标记文件没能写到 `/overlay`（overlay 只读或未挂载）；`firstboot -y` 本身已执行，重启后手工确认即可，不影响刷机结果 |
@@ -249,6 +311,7 @@ sudo ./flash-sbe1v1k.sh
 flash-sbe1v1k.cmd / .ps1   Windows 入口（双击 .cmd）
 flash-sbe1v1k.sh           Linux 入口
 firmware/                  sysupgrade 固件放这里（*.bin，可多个）
+backups/                   运行时自动生成：p17 原始环境块备份（含设备私密信息，勿公开）
 bin/
   sbe-flash-tool_windows_amd64.exe   自包含辅助工具（DHCP/TFTP/SSH，静态编译）
   sbe-flash-tool_linux_amd64         同上，Linux 版

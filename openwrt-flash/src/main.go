@@ -9,6 +9,8 @@
 //	            给了 --marker 时还要求该标记文件已消失（overlay 确实被清空）。
 //	push        上传 sysupgrade 镜像到设备 /tmp，并在设备端做 sha256 比对。
 //	sysupgrade  在设备上执行 sysupgrade -F -n，等待会话被重启打断。
+//	bootenv     读取并校验 p17（APPSBLENV）环境块，备份后改写为 OpenWrt 直启
+//	            路径（绕过原厂 dualimg 校验）或还原为原厂 bootipq 路径。
 //	factoryreset 在设备上写标记 → 格式化数据分区 /dev/mmcblk0p42 → firstboot -y
 //	            → 重启，供恢复出厂后核对。
 //
@@ -21,7 +23,7 @@ import (
 	"time"
 )
 
-const toolVersion = "1.2.0"
+const toolVersion = "1.3.0"
 
 func logf(format string, a ...any) {
 	fmt.Printf("[%s] ", time.Now().Format("15:04:05"))
@@ -37,6 +39,7 @@ func usage() {
   sbe1v1k-flash-tool check --host 192.168.1.1 --local 192.168.1.2 [--expect ram|firmware|any] [--marker <路径>]
   sbe1v1k-flash-tool push  --host 192.168.1.1 --local 192.168.1.2 --src <固件.bin> [--remote /tmp/fw.bin]
   sbe1v1k-flash-tool sysupgrade --host 192.168.1.1 --local 192.168.1.2 [--remote /tmp/fw.bin]
+  sbe1v1k-flash-tool bootenv --host 192.168.1.1 --local 192.168.1.2 --mode openwrt|factory [--backup-dir <目录>] [--restore-file <备份>] [--reboot]
   sbe1v1k-flash-tool factoryreset --host 192.168.1.1 --local 192.168.1.2 [--marker <路径>]
   sbe1v1k-flash-tool version
 
@@ -61,6 +64,8 @@ func main() {
 		runPush(args)
 	case "sysupgrade":
 		runSysupgrade(args)
+	case "bootenv":
+		runBootenv(args)
 	case "factoryreset":
 		runFactoryReset(args)
 	case "version", "--version", "-version":

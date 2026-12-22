@@ -44,3 +44,5 @@ key-build.*
 # 刷机工具：用户自己放进来的固件不提交（zip 打包时会带上）
 openwrt-flash/firmware/*.bin
 openwrt-flash/firmware/*.bin.sha256
+# 刷机工具运行时备份的 p17 环境块（含设备 MAC 等私密信息，不入库）
+openwrt-flash/backups/

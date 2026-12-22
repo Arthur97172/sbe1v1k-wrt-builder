@@ -32,6 +32,7 @@ $RecoveryDeviceIp = '192.168.1.1'
 $LanHostIp      = '192.168.1.2'
 $LanMask        = '255.255.255.0'
 $FirmwareDir    = 'firmware'
+$BackupDir      = Join-Path $ScriptDir 'backups'
 
 # 新固件的管理地址；刷入的固件不一定是 192.168.1.1
 if ($DeviceIp) { $TargetIp = $DeviceIp } else { $TargetIp = $RecoveryDeviceIp }
@@ -492,9 +493,10 @@ function Show-Banner {
     Write-Host "  1. 本机临时地址 $RecoveryHostIp/$RecoveryPrefix，提供 DHCP + TFTP"
     Write-Host "  2. 引导路由器进入恢复模式（RAM 系统，不写 eMMC）"
     Write-Host "  3. 通过 SSH 上传你选的固件并核对 sha256"
-    Write-Host "  4. 执行 sysupgrade -F -n（不保留旧配置）"
-    Write-Host "  5. 重连新固件并核对指纹（假定管理地址 $TargetIp）"
-    Write-Host "  6. 可选：清空 overlay 并恢复出厂设置（不执行不影响刷机结果）"
+    Write-Host "  4. 备份并改写 p17 启动环境变量（绕过原厂 dualimg 回滚）"
+    Write-Host "  5. 执行 sysupgrade -F -n（不保留旧配置）"
+    Write-Host "  6. 重连新固件并核对指纹（假定管理地址 $TargetIp）"
+    Write-Host "  7. 可选：清空 overlay 并恢复出厂设置（不执行不影响刷机结果）"
     Write-Host ""
     Write-Host "请先确认：" -ForegroundColor Yellow
     Write-Host "  - 路由器的 2.5G LAN1 口用网线直连本机所选网卡"
@@ -631,6 +633,7 @@ function Main {
     Step "上传固件"
     if ($DryRun) {
         Info "[演练] & `"$Tool`" push --local $LanHostIp --src `"$($fw.FullName)`""
+        Info "[演练] & `"$Tool`" bootenv --local $LanHostIp --mode openwrt --backup-dir `"$BackupDir`""
         Info "[演练] & `"$Tool`" sysupgrade --local $LanHostIp"
         Set-PostStage $bAdapter $TargetIp
         Info "[演练] & `"$Tool`" wait --host $($script:PostDeviceIp) --local $($script:PostLocalIp) --timeout 420s"
@@ -642,12 +645,17 @@ function Main {
         if ($rc -ne 0) { Die "上传或校验失败，未做任何写入" }
 
         Write-Host ""
-        Warn "下一步将执行 sysupgrade，写入 eMMC 并重启路由器"
+        Warn "下一步将改写 p17 启动环境变量并执行 sysupgrade，写入 eMMC 并重启路由器"
         Warn "使用 -n：设备上的旧配置会全部丢失（Wi-Fi、密码、插件设置）"
         if (-not (Confirm-Action "确认开始刷写？")) {
-            Info "已取消（设备仍处于恢复模式，断电重启即可恢复原固件）"
+            Info "已取消（设备仍处于恢复模式，未改写任何配置）"
             Stop-Clean 0
         }
+
+        Step "配置启动环境（p17 APPSBLENV）"
+        $rc = Run-Tool @('bootenv', '--local', $LanHostIp, '--mode', 'openwrt', '--backup-dir', $BackupDir)
+        if ($rc -ne 0) { Die "改写 p17 启动环境失败，未执行 sysupgrade" }
+        Ok "p17 已切到 OpenWrt do_boot 启动路径（原值已备份到 backups\）"
 
         Step "刷写中"
         $rc = Run-Tool @('sysupgrade', '--local', $LanHostIp)
