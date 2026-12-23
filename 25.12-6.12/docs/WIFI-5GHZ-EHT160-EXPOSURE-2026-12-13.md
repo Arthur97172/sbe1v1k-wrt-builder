@@ -32,5 +32,8 @@
 修复 ch36/EHT160 10 分钟 PASS，见
 `25.12-6.18/docs/WIFI-5GHZ-EHT160-C1-VERIFICATION-2026-12-22.md`）。
 6.12 线已同步同语义补丁 `25.12-6.12/patches/0051-wifi-ath12k-set-chan-
-radar-when-chandef-needs-dfs.patch`（内层 111，`mac.c:10632`），
-25.12-6.12 待真机验证。
+radar-when-chandef-needs-dfs.patch`（内层 111，`mac.c:10632`）。
+
+2026-12-23 更新：6.12 线 C1 真机验证 PASS（ch36 / EHT160，CAC 后 10 分钟
+无假 CCA / warm reset，判据与 6.18 一致），见
+`25.12-6.12/docs/WIFI-5GHZ-EHT160-C1-VERIFICATION-2026-12-23.md`。
