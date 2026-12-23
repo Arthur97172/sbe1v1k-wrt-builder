@@ -570,6 +570,22 @@ _amt_ok=$(awk '
 	|| die 4 "0034 未生效：guard 仍先于空指针守卫解引用 ahvif->ah"
 logmsg "  ATH12K_SET_MTU_NULL_AH_OK ath12k（无 ar 时 set_mtu 返回 -EINVAL，不再解引用 NULL）"
 
+# 0035：5GHz EHT160 固件楔死 H1。ch36 主信道不是 DFS，但 EHT160 的 chandef 上
+# 80 MHz 落在 5250-5330 MHz DFS；mac80211 要求整段做 DFS/CAC，但 vendor ath12k
+# 的 AP/STA vdev start 只按主信道 flags 设 chan_radar，而 freq2_radar 已按
+# cfg80211_get_chans_dfs_required 置位，固件只看到 DFS_FREQ2 没有 DFS，CCA 楔死。
+# 0035 让 chan_radar 与 freq2_radar 同源，并在 multiple-vdev restart 里也并入
+# radar_enabled。断言两处旧写法不在、新来源都在。
+! grep -Fq 'arg.chan_radar = !!(chandef->chan->flags & IEEE80211_CHAN_RADAR);' "$_amt" \
+	|| die 4 "0035 未生效：vdev_start 的 chan_radar 仍只看主信道"
+grep -Fq 'arg.freq2_radar;' "$_amt" \
+	|| die 4 "0035 未生效：vdev_start 的 chan_radar 未并入 chandef DFS 结果"
+! grep -Fq 'arg.vdev_start_arg.chan_radar = !!(chandef->chan->flags & IEEE80211_CHAN_RADAR);' "$_amt" \
+	|| die 4 "0035 未生效：multi-vdev restart 的 chan_radar 仍只看主信道"
+grep -Fq '!!(chandef->chan->flags & IEEE80211_CHAN_RADAR) || radar_enabled;' "$_amt" \
+	|| die 4 "0035 未生效：multi-vdev restart 的 chan_radar 未并入 radar_enabled"
+logmsg "  ATH12K_CHAN_RADAR_DFS_OK ath12k（chan_radar 与 chandef DFS 同源，含 MVR）"
+
 # 0022 去掉 mac80211.sh 里两行无条件 append：disable_iface_during_cac 与
 # athnewind 只有 qcn-app-extns 解析，而镜像用 noextns 变体，hostapd 会把它们
 # 当 unknown configuration item，整份配置 2 errors 后 add_iface 失败，三个

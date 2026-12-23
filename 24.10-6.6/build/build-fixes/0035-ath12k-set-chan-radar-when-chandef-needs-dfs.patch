@@ -1,0 +1,50 @@
+Subject: [PATCH] ath12k: set chan_radar when the chandef needs DFS
+
+For AP/STA vdev start ath12k_mac_vdev_start_restart() sets WMI_CHAN_INFO_DFS
+only from the primary channel flags, while WMI_CHAN_INFO_DFS_FREQ2 already
+comes from cfg80211_get_chans_dfs_required().  On ch36/EHT160 the primary
+channel is not a DFS channel but the upper 80 MHz (5250-5330 MHz) is, so
+the firmware receives DFS_FREQ2 without DFS -- the same bit combination
+that wedges CCA on the QCN9274 firmware in 6.18/6.12 (H1, see the C1
+fixes 25.12-6.18/0044 and 25.12-6.12/0051).
+
+Derive chan_radar from the same DFS requirement as freq2_radar so the two
+WMI flags always agree.  Apply the same rule in the multiple-vdev restart
+path, where radar_enabled is passed as a parameter from the chanctx and
+chan_radar likewise only looked at the primary channel.  Non-DFS chandefs
+and scan radios are unchanged.
+
+---
+--- a/qca/src/mac80211/wlan-open/backports-6.1-9a0dddfb3/drivers/net/wireless/ath/ath12k/mac.c
++++ b/qca/src/mac80211/wlan-open/backports-6.1-9a0dddfb3/drivers/net/wireless/ath/ath12k/mac.c
+@@ -24105,11 +24105,19 @@
+ 		 */
+ 		if (chandef && !is_bridge_vdev &&
+ 		    !ath12k_scan_radio_supported(ar->pdev)) {
+-			arg.chan_radar = !!(chandef->chan->flags & IEEE80211_CHAN_RADAR);
+ 			arg.freq2_radar =
+ 				cfg80211_get_chans_dfs_required(hw->wiphy,
+ 								chandef,
+ 								ahvif->vif->type);
++			/* A non-DFS primary channel can still be part of a
++			 * chandef that spans DFS (e.g. ch36/EHT160 with its
++			 * upper 80 MHz in 5250-5330 MHz).  Pass DFS as well as
++			 * DFS_FREQ2, otherwise firmware only sees DFS_FREQ2 on
++			 * this combination and wedges CCA.
++			 */
++			arg.chan_radar =
++				!!(chandef->chan->flags & IEEE80211_CHAN_RADAR) ||
++				arg.freq2_radar;
+ 		}
+ 
+ 		arg.passive = arg.chan_radar;
+@@ -24784,7 +24792,8 @@
+ 	arg.vdev_start_arg.max_power = chandef->chan->max_power;
+ 	arg.vdev_start_arg.max_reg_power = chandef->chan->max_reg_power;
+ 	arg.vdev_start_arg.max_antenna_gain = chandef->chan->max_antenna_gain;
+-	arg.vdev_start_arg.chan_radar = !!(chandef->chan->flags & IEEE80211_CHAN_RADAR);
++	arg.vdev_start_arg.chan_radar =
++		!!(chandef->chan->flags & IEEE80211_CHAN_RADAR) || radar_enabled;
+ 	arg.vdev_start_arg.passive = arg.vdev_start_arg.chan_radar;
+ 	arg.vdev_start_arg.freq2_radar = radar_enabled;
+ 	arg.vdev_start_arg.is_stadfs_en = !!ath12k_ar_to_hw(ar)->wiphy->sta_dfs_en;
