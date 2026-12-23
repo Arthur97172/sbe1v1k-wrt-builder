@@ -366,7 +366,8 @@ _dts="$FEEDS6/arch/arm64/boot/dts/qcom/ipq9574-sbe1v1k.dts"
 grep -q 'model = "Spectrum SBE1V1K"' "$_dts" || die 4 "DTS 的 model 不符"
 grep -q 'sdhc_1' "$_dts" || die 4 "DTS 缺少 sdhc_1（eMMC）"
 # DTS 的单一来源是 build/p-b/files 里那一份（1e06ae4 起带 edma ring-map/中断、
-# xo 频率、删 cpu OPP；已在 v55 真机上 PASS）。known-delta 对装配树里两处副本
+# xo 频率；v55 真机 PASS；2026-12-23 恢复 CPU OPP 并接 MP5496 s1 修复 cpufreq）。
+# known-delta 对装配树里两处副本
 # 登记 changed，这里的逐字节断言就是那条白名单的可执行证明：任何一处副本与
 # 源文件不一致都算装配漏项，而不是“可以接受的差异”。
 _dts_src="$REPO/24.10-6.6/build/p-b/files/arch/arm64/boot/dts/qcom/ipq9574-sbe1v1k.dts"

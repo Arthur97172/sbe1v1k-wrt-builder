@@ -50,6 +50,20 @@ DTS="$BR/target/linux/feeds/files-6.6/arch/arm64/boot/dts/qcom/ipq9574-sbe1v1k.d
 [ -f "$DTS" ] || { echo "[prepare] 缺少设备树 $DTS" >&2; exit 1; }
 grep -q '&sdhc_1 {' "$DTS" \
 	|| { echo "[prepare] 设备树没有启用 eMMC 的 &sdhc_1 块" >&2; exit 1; }
+# cpufreq：CPU 必须拿到 MP5496 s1 的真实电压。删 OPP 或只留 QSDK 的 1..6 占位
+# 电压会让 qcom-cpufreq-nvmem 报 -ENOENT，或让 cpufreq-dt 无法注册，核心锁在
+# 800MHz。l5 不能加回来（PR #26466）：RPM 拒绝 LDO5，且 reg probe 一个子节点
+# 失败就整体回退，s1 会跟着注册不上。
+grep -q 'ipq9574_s1: s1 {' "$DTS" \
+	|| { echo "[prepare] 设备树没有 MP5496 s1（CPU 供电缺失，cpufreq 会 -ENOENT）" >&2; exit 1; }
+grep -q 'cpu-supply = <&ipq9574_s1>' "$DTS" \
+	|| { echo "[prepare] CPU 节点没有 cpu-supply = <&ipq9574_s1>" >&2; exit 1; }
+grep -q 'opp-microvolt = <725000>' "$DTS" && grep -q 'opp-microvolt = <1062500>' "$DTS" \
+	|| { echo "[prepare] CPU OPP 仍是占位电压，没有覆盖成真实微伏" >&2; exit 1; }
+if grep -q '/delete-property/ operating-points-v2' "$DTS"; then
+	echo "[prepare] 设备树仍删 CPU operating-points-v2（cpufreq 会停在 800MHz）" >&2
+	exit 1
+fi
 UPG="$BR/target/linux/feeds/ipq95xx/base-files/lib/upgrade/platform.sh"
 [ -f "$UPG" ] || { echo "[prepare] 缺少升级脚本 $UPG" >&2; exit 1; }
 sh -n "$UPG" || { echo "[prepare] 升级脚本语法错误：$UPG" >&2; exit 1; }

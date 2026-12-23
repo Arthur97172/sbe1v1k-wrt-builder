@@ -1001,18 +1001,95 @@
 };
 
 /*
- * Disable cpufreq for this board.  Once xo has a rate the CPU clock
- * resolves (apcs-apps-global -> a73pll) and cpufreq-dt comes online; the
- * governor's first dev_pm_opp_set_rate() reprograms the APCS mux and the
- * A73 PLL, and the board dies silently before userland -- v52/v53/v54 all
- * stopped there, v50 (cpufreq could not register at all) and v55 (OPP table
- * absent) both reached userland.  This kernel has no voltage management for
- * these CPUs (CONFIG_QCOM_CPR and CONFIG_QCOM_APM are off), so there is no
- * safe frequency transition to offer anyway; APPSBL already left the cores
- * at a usable rate.  Revisit only together with a working a73pll/cpufreq
- * story.
+ * CPU frequency scaling (cpufreq).
+ *
+ * Earlier revisions deleted operating-points-v2 from CPU0..3 because the
+ * governor's first dev_pm_opp_set_rate() reprogrammed the A73 PLL with no
+ * voltage management and the board died before userland (v52-v54).  That
+ * also left qcom-cpufreq-nvmem with no OPP table (-ENOENT), an empty
+ * /sys/devices/system/cpu/cpufreq/ and the cores stuck at the APPSBL rate
+ * (~800 MHz).
+ *
+ * Follow the mainline 6.18 SBE1V1K setup instead: expose the MP5496 S1 buck
+ * as the CPU supply and give every OPP a real voltage.  Keeping the RPM
+ * regulator node limited to s1 is deliberate -- SBE1V1K's RPM rejects LDO5
+ * (the vendor node's always-on l5 fails with -ENXIO), and the qcom_smd
+ * regulator driver aborts the whole regulators probe if any child fails, so
+ * an l5 child here would prevent s1 from registering again (OpenWrt PR
+ * #26466).
+ *
+ * The OPP table in ipq9574.dtsi still carries QSDK's 1..6 corner selectors
+ * and old speed-bin masks.  It was written for the CPR4/APM apc_vreg
+ * regulator, which this board does not enable; with s1 wired directly the
+ * OPP core expects real microvolts.  Override each OPP with the mainline
+ * 6.18 values (all rates are multiples of the 24 MHz XO, so Huayra APLL
+ * alpha stays zero).
  */
-&CPU0 { /delete-property/ operating-points-v2; };
-&CPU1 { /delete-property/ operating-points-v2; };
-&CPU2 { /delete-property/ operating-points-v2; };
-&CPU3 { /delete-property/ operating-points-v2; };
+&rpm_requests {
+	regulators {
+		compatible = "qcom,rpm-mp5496-regulators";
+
+		ipq9574_s1: s1 {
+			/*
+			 * APPSBL leaves the SoC at 800 MHz / 875 mV.  The
+			 * regulator core assumes 0 V until told otherwise and
+			 * brings the rail up at regulator-min-microvolt, so use
+			 * the SVS voltage (725 mV) that is safe for every speed
+			 * bin at 800 MHz.
+			 */
+			regulator-min-microvolt = <725000>;
+			regulator-max-microvolt = <1075000>;
+		};
+	};
+};
+
+&CPU0 {
+	cpu-supply = <&ipq9574_s1>;
+};
+
+&CPU1 {
+	cpu-supply = <&ipq9574_s1>;
+};
+
+&CPU2 {
+	cpu-supply = <&ipq9574_s1>;
+};
+
+&CPU3 {
+	cpu-supply = <&ipq9574_s1>;
+};
+
+&{/opp-table-cpu/opp-936000000} {
+	opp-microvolt = <725000>;
+	opp-supported-hw = <0xf>;
+};
+
+&{/opp-table-cpu/opp-1104000000} {
+	opp-microvolt = <787500>;
+	opp-supported-hw = <0xf>;
+};
+
+&{/opp-table-cpu/opp-1200000000} {
+	opp-microvolt = <862500>;
+	opp-supported-hw = <0xf>;
+};
+
+&{/opp-table-cpu/opp-1416000000} {
+	opp-microvolt = <862500>;
+	opp-supported-hw = <0x7>;
+};
+
+&{/opp-table-cpu/opp-1488000000} {
+	opp-microvolt = <925000>;
+	opp-supported-hw = <0x7>;
+};
+
+&{/opp-table-cpu/opp-1800000000} {
+	opp-microvolt = <987500>;
+	opp-supported-hw = <0x5>;
+};
+
+&{/opp-table-cpu/opp-2208000000} {
+	opp-microvolt = <1062500>;
+	opp-supported-hw = <0x1>;
+};

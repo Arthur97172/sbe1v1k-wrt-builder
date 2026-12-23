@@ -104,6 +104,17 @@ if [ -n "$DTB" ] && [ -f "$DTB" ]; then
 				|| bad "DTB 中 mmc@7804000 未启用：内核拿不到 mmcblk0，根文件系统无法挂载" ;;
 		*) bad "DTB 中找不到 mmc@7804000 节点" ;;
 		esac
+		# cpufreq：MP5496 s1 必须存在且供 4 个 CPU，OPP 必须是真实微伏
+		# （725000=0xb1008、1062500=0x103664），不能再是 QSDK 的 1..6。
+		if grep -q 'compatible = "qcom,rpm-mp5496-regulators"' "$DTBDEC" \
+		   && [ "$(grep -c 'cpu-supply = <' "$DTBDEC")" -eq 4 ] \
+		   && grep -q 'opp-microvolt = <0xb1008>' "$DTBDEC" \
+		   && grep -q 'opp-microvolt = <0x103664>' "$DTBDEC" \
+		   && ! grep -Eq '^[[:space:]]*l5 \{' "$DTBDEC"; then
+			ok "DTB 含 MP5496 s1、4 个 CPU cpu-supply 与真实 OPP 电压（cpufreq）"
+		else
+			bad "DTB 缺少 cpufreq 前提（MP5496 s1 / 4×cpu-supply / 真实 OPP 微伏）"
+		fi
 	else
 		bad "无法反编译 DTB：$DTB"
 	fi
