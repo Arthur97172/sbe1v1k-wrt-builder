@@ -6,8 +6,10 @@
 
 说明：24.10 vendor 无线栈下 `background_radar=1` 时 CAC 启动失败
 （`DFS start_dfs_cac() failed, -1`），本次改用 `background_radar=0`
-前台 CAC 完成验证。该差异发生在 CAC 启动阶段，与 C1 修复的 CAC 完成后
-AP vdev start 路径独立，详见下文备注。
+前台 CAC 完成验证。根因是 hostapd 在 AP 尚未 START_AP 时发起后台 CAC，
+cfg80211 因 `ap.chandef` 为空返回 `-EINVAL`，与 C1 修复的 CAC 完成后
+AP vdev start 路径独立，详见下文备注。首启默认值已改为
+`background_radar=0`。
 
 ## 构建与补丁
 
@@ -64,15 +66,30 @@ AP vdev start 路径独立，详见下文备注。
 
 ## 备注
 
-- **24.10 特有差异：`background_radar=1` 启动 CAC 失败。** 24.10 vendor
-  hostapd/kernel 在 ch36/EHT160 上走后台雷达 CAC 时
-  `nl80211_start_radar_detection` 返回非零，hostapd 仅打印
-  `DFS start_dfs_cac() failed, -1`（未在 syslog 捕获底层 errno）。
+- **24.10 特有差异：`background_radar=1` 启动 CAC 失败（根因已定位）。**
+  `background_radar=1` 映射为 `enable_background_radar=1`。hostapd 在
+  `hostapd_setup_interface_complete_sync()` 中先执行 `hostapd_handle_dfs()`
+  （`hostapd.c:5259`），早于 `hostapd_set_freq()`（`:5344`）和 START_AP；
+  此时 `dfs_use_radar_background()` 因 ath12k 广告了
+  `NL80211_EXT_FEATURE_RADAR_BACKGROUND` 且 `agile_capable` 为真而成立，
+  hostapd 带 `NL80211_ATTR_RADAR_BACKGROUND` 请求后台 CAC。cfg80211
+  `nl80211_start_radar_detection()`（`nl80211.c:13245,13253`）取
+  `wdev_chandef(wdev, link_id)` 得到尚未初始化的 `ap.chandef`，
+  `!chandef_link->chan` 直接返回 `-EINVAL`；hostapd 将 driver 返回的 `-1`
+  打印为 `DFS start_dfs_cac() failed, -1`，接口回到 DISABLED。即使绕过此处，
+  后续 `cfg80211_start_background_radar_detection()` 与
+  `ath12k_mac_op_set_radar_background()` 也要求已启动的 AP arvif
+  （`ath12k_mac_get_started_ap_arvif()`）及 `bandwidth_device` 字段，冷启动
+  路径无法满足。
   改 `background_radar=0` 走前台 CAC 后一切正常。C1 补丁作用于 CAC 完成后的
   AP vdev start（`ath12k_mac_vdev_start_restart`），前台 CAC 同样覆盖该路径，
-  因此不影响 C1 结论；该后台雷达问题建议单独立项定位。
-- 24.10 首启默认 `radio0_band1` 为 ch40/EHT80/`background_radar=1`（不跨
-  DFS）；用户改 ch36/EHT160 等跨 DFS 组合时需注意上述限制。
+  因此不影响 C1 结论。
+- 决策：24.10 不需要让后台雷达冷启动工作。后台 CAC 对冷启动没有缩短时间的
+  收益，且修通需改动 vendor cfg80211/ath12k 语义，风险不成比例。已将
+  `files/usr/lib/sbe1v1k/wireless-defaults` 的 5G 默认
+  `background_radar` 由 `1` 改为 `0`，与 25.12（ath12k 不广告
+  `RADAR_BACKGROUND`，自动回退前台 CAC）行为一致；跨 DFS 组合
+  （如 ch36/EHT160）可正常完成 CAC。
 - 24.10 的 5G 接口名为 `phy00.1-0`，与 6.12 的 `phy1-ap0` 不同；
   debugfs 对应 `ath12k_hw1` 而非 `ath12k_hw0/2`。
 - 24.10 vendor HTT type 37 未提供 runtime NF 字段，本报告改用

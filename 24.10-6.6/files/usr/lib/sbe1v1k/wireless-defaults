@@ -482,7 +482,11 @@ apply_5g_policy() {
 		set_if_changed "wireless.$radio.eht_su_beamformer" "1"
 		set_if_changed "wireless.$radio.eht_mu_beamformer" "1"
 		set_if_changed "wireless.$radio.he_bss_color" "2"
-		set_if_changed "wireless.$radio.background_radar" "1"
+		# 24.10 vendor ath12k advertises RADAR_BACKGROUND, but hostapd
+		# starts bootup CAC before START_AP. cfg80211 then sees an empty
+		# ap.chandef and returns -EINVAL, so DFS channels fail to come up.
+		# Keep background radar off and use foreground CAC instead.
+		set_if_changed "wireless.$radio.background_radar" "0"
 
 		for iface in $(ifaces_for_radio "$radio"); do
 			[ "$(get_uci_value "wireless.$iface.mode")" = "ap" ] || continue
