@@ -287,7 +287,7 @@ jobs:
           VLINE=$(grep -m1 '^ Version:' sources/buildroot-25.12-6.12/files/etc/banner | sed 's/^ *//')
           # 0027 在 patches/disabled/ 时是 v28 对照构建，必须在 notes 里写明，
           # 避免把对照镜像当成正常修复版刷机。
-          VARIANT="标准（0027 启动阻塞补丁已启用）"
+          VARIANT="标准（0027 启动/供电与 cpufreq 补丁已启用）"
           ls 25.12-6.12/patches/0027-*.patch >/dev/null 2>&1 || \
             VARIANT="**v28 对照构建：0027 未启用**（见 25.12-6.12/docs/V28_BISECT_0027.md）"
           # v29 起 eMMC 节点带 SDCC 核心复位（0028），notes 里点到，刷机时好对号。

@@ -162,10 +162,21 @@ if [ -n "$DTB" ] && [ -f "$DTB" ]; then
 				printf '%s\n' "$QPIC" | grep -q 'status = "disabled"' \
 					&& ok "DTB 中 QPIC NAND 已关闭" \
 					|| bad "DTB 中 QPIC NAND 未关闭（会抢 eMMC 引脚）"
-				if grep -q 'operating-points-v2 = <' "$DTBDEC"; then
-					bad "DTB 的 CPU 仍带 operating-points-v2（cpufreq-dt 会重写 A73 PLL）"
+				CPUOPP=$(grep -c 'operating-points-v2 = <' "$DTBDEC" || true)
+				CPUSUP=$(grep -c 'cpu-supply = <' "$DTBDEC" || true)
+				if [ "$CPUOPP" -eq 4 ] && [ "$CPUSUP" -eq 4 ]; then
+					ok "DTB 的 4 个 CPU 保留 operating-points-v2 与 cpu-supply（cpufreq 可用）"
 				else
-					ok "DTB 的 CPU 没有 operating-points-v2"
+					bad "DTB 的 CPU 缺少 operating-points-v2/cpu-supply（cpufreq 不会注册）"
+				fi
+				L2REG=$(awk '/^[[:space:]]*l2 \{/{on=1} on{print} on && /^[[:space:]]*\};/{exit}' "$DTBDEC")
+				L5REG=$(awk '/^[[:space:]]*l5 \{/{on=1} on{print} on && /^[[:space:]]*\};/{exit}' "$DTBDEC")
+				if printf '%s\n' "$L2REG" | grep -q 'status = "disabled"' &&
+				   printf '%s\n' "$L5REG" | grep -q 'status = "disabled"' &&
+				   grep -q 'fixed-1p8 {' "$DTBDEC"; then
+					ok "DTB 已禁用 MP5496 l2/l5 并有 fixed-1p8 regulator"
+				else
+					bad "DTB 未禁用 MP5496 l2/l5 或缺少 fixed-1p8（l5 会导致 s1 注册失败）"
 				fi
 				if awk '/sleep-clk \{/{on=1} on{print} on && /^[[:space:]]*\};/{exit}' "$DTBDEC" | grep -q 'clock-frequency'; then
 					bad "DTB 的 sleep-clk 带 clock-frequency"

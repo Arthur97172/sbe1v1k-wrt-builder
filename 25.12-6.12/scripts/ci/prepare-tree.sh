@@ -259,27 +259,46 @@ grep -q '^	fan: pwm-fan {' "$SBE_DTS" \
 	|| { echo "补丁应用不完整：设备树没有 pwm-fan 节点" >&2; exit 1; }
 grep -q '^&pwm {' "$SBE_DTS" \
 	|| { echo "补丁应用不完整：设备树没有启用 &pwm" >&2; exit 1; }
-# 启动阻塞（0027）：24.10 在同一颗芯片上用真机证明了三条——CPU 的
-# operating-points-v2 让 cpufreq-dt 注册并重写 A73 PLL（v52–v54 静默死亡）、
-# sleep_clk 带速率、缺 nss@40000000（0x40000000..0x42000000）保留区。25.12 的
-# v24 三条都缺，刷入后起不来。补丁顺序一变就可能静默失效，编译前先断言。
+# 启动/供电条件（0027）：24.10-6.6 真机证明 sleep_clk 带速率与缺
+# nss@40000000 保留区会导致 v24 起不来；同一轮 cpufreq 修复（2026-12-23）
+# 证明 mainline CPU OPP 本身可用，根因是 MP5496 s1 没有注册——25.12 继承的
+# rdp-common 把 l2/l5 和 s1 放在同一 rpm_requests 组里，本板 RPM 拒绝 LDO5
+# （-ENXIO），qcom_smd-regulator probe 遇到失败子节点就整体回滚，s1 永远
+# 不出现。0027 因此保留 CPU OPP、禁用 l2/l5，并把 USB PHY 的 vdda-pll-supply
+# 改到 fixed 1.8 V regulator。补丁顺序一变就可能静默失效，编译前先断言。
 # 0027 可能被移到 patches/disabled/ 做对照构建（v28，见那里的 README）：此时
 # 断言方向反过来，保证镜像确实是"去掉 0027"的形态，而不是补丁悄悄没生效。
 if ls "$PROJ"/patches/0027-*.patch >/dev/null 2>&1; then
-	for n in 0 1 2 3; do
-		grep -q "^&CPU$n { /delete-property/ operating-points-v2; };" "$SBE_DTS" \
-			|| { echo "补丁应用不完整：设备树没有删除 CPU$n 的 operating-points-v2" >&2; exit 1; }
+	for sym in CONFIG_CPU_FREQ CONFIG_CPUFREQ_DT CONFIG_CPUFREQ_DT_PLATDEV CONFIG_ARM_QCOM_CPUFREQ_NVMEM; do
+		grep -q "^${sym}=y$" "$BR/target/linux/qualcommbe/config-6.12" \
+			|| { echo "配置退化：config-6.12 缺少 $sym=y（cpufreq 不会注册）" >&2; exit 1; }
 	done
+	for sym in CONFIG_QCOM_SMD_RPM CONFIG_REGULATOR_QCOM_SMD_RPM; do
+		grep -q "^${sym}=y$" "$BR/target/linux/qualcommbe/ipq95xx/config-default" \
+			|| { echo "配置退化：ipq95xx/config-default 缺少 $sym=y（MP5496 s1 不会注册）" >&2; exit 1; }
+	done
+	! grep -q '/delete-property/ operating-points-v2' "$SBE_DTS" \
+		|| { echo "补丁应用异常：设备树仍删除 CPU operating-points-v2（cpufreq 会停在 APPSBL 频率）" >&2; exit 1; }
+	grep -q '^&mp5496_l2 { status = "disabled"; };$' "$SBE_DTS" \
+		|| { echo "补丁应用不完整：设备树没有禁用 MP5496 l2" >&2; exit 1; }
+	grep -q '^&mp5496_l5 { status = "disabled"; };$' "$SBE_DTS" \
+		|| { echo "补丁应用不完整：设备树没有禁用 MP5496 l5（RPM 拒绝 LDO5，会拖垮 s1）" >&2; exit 1; }
+	grep -q 'regulator_fixed_1p8: fixed-1p8 {' "$SBE_DTS" \
+		|| { echo "补丁应用不完整：设备树没有 fixed-1p8 regulator（USB PHY 不能引用已禁用的 l5）" >&2; exit 1; }
+	[ "$(grep -c 'vdda-pll-supply = <&regulator_fixed_1p8>;' "$SBE_DTS" || true)" -eq 2 ] \
+		|| { echo "补丁应用不完整：usb_0_qmpphy/usb_0_qusbphy 没有都改到 fixed-1p8" >&2; exit 1; }
 	grep -q '^&sleep_clk { /delete-property/ clock-frequency; };' "$SBE_DTS" \
 		|| { echo "补丁应用不完整：设备树没有删除 sleep_clk 的速率" >&2; exit 1; }
 	grep -q 'nss@40000000' "$SBE_DTS" \
 		|| { echo "补丁应用不完整：设备树没有 nss@40000000 保留区" >&2; exit 1; }
 else
-	echo "[prepare] 注意：0027 未启用（对照构建：保留 CPU OPP、sleep_clk 速率、无 NSS 保留区）"
-	for n in 0 1 2 3; do
-		! grep -q "^&CPU$n { /delete-property/ operating-points-v2; };" "$SBE_DTS" \
-			|| { echo "对照构建不一致：设备树仍删除了 CPU$n 的 operating-points-v2" >&2; exit 1; }
-	done
+	echo "[prepare] 注意：0027 未启用（对照构建：保留 sleep_clk 速率、无 l2/l5 禁用/fixed-1p8、无 NSS 保留区）"
+	! grep -q '^&mp5496_l2 { status = "disabled"; };$' "$SBE_DTS" \
+		|| { echo "对照构建不一致：设备树仍禁用 MP5496 l2" >&2; exit 1; }
+	! grep -q '^&mp5496_l5 { status = "disabled"; };$' "$SBE_DTS" \
+		|| { echo "对照构建不一致：设备树仍禁用 MP5496 l5" >&2; exit 1; }
+	! grep -q 'regulator_fixed_1p8' "$SBE_DTS" \
+		|| { echo "对照构建不一致：设备树仍有 fixed-1p8 regulator" >&2; exit 1; }
 	! grep -q '^&sleep_clk { /delete-property/ clock-frequency; };' "$SBE_DTS" \
 		|| { echo "对照构建不一致：设备树仍删除了 sleep_clk 的速率" >&2; exit 1; }
 	! grep -q 'nss@40000000' "$SBE_DTS" \

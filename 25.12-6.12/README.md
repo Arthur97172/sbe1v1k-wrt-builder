@@ -85,7 +85,7 @@ eMMC `0:ART` 生成 `cal-pci-*.bin`。CI 产物与本机构建一样带厂商固
 │   ├── 0024-qualcommbe-sbe1v1k-fix-kernel-loadaddr.patch     KERNEL_LOADADDR 0x42200000（v21 起不来的根因）
 │   ├── 0025-qualcommbe-sbe1v1k-pwm-driver.patch              内核 PWM 驱动 0400–0403 + CONFIG_PWM（风扇满速的根因）
 │   ├── 0026-qualcommbe-sbe1v1k-pwm-fan.patch                 风扇 / 引脚 / 温控区 DTS
-│   ├── 0027-qualcommbe-sbe1v1k-boot-blockers.patch           CPU OPP / sleep_clk / NSS 保留区（v28 对照后恢复）
+│   ├── 0027-qualcommbe-sbe1v1k-boot-blockers.patch           cpufreq/MP5496 s1 + sleep_clk + NSS 保留区（OPP 已保留）
 │   ├── 0028-qualcommbe-sbe1v1k-emmc-core-reset.patch         eMMC 节点的 SDCC 核心复位（v29）
 │   ├── 0029-qualcommbe-sbe1v1k-disable-qpic-nand.patch       关掉 RDP433 基线的 QPIC NAND（v32 无 eMMC 的根因）
 │   ├── 0030-qualcommbe-qca808x-keep-8081-drop-8084.patch      保留 QCA8081 驱动、只删 QCA8084 注册（eth1 2.5G）
@@ -476,24 +476,30 @@ B 刷入后 eth1 绑定 `driver [Qualcomm QCA8081]`，USB 2.5G 卡直连 eth1 �
 健康判据用 ARP/ping/应用层结果。
 
 
-### 启动阻塞：CPU OPP、sleep_clk、NSS 保留区（`patches/0027`）
+### 启动与供电条件：cpufreq/MP5496、sleep_clk、NSS 保留区（`patches/0027`）
 
-> 2026-11-15：v28 对照构建（0027 移到 `patches/disabled/`）已经判定该补丁
-> **不是**回归源——v24（无）、v25/v26（有）、v28（无）四种组合都在用户态之前
-> 停住，见 `docs/V28_BISECT_0027.md`。v29 起文件移回 `patches/`，断言自动切回
-> “修复形态”。
+> 2026-12-23：24.10-6.6 的 cpufreq 修复（commit `15757fc`）在真机上证明
+> mainline CPU OPP 本身可用，旧的「删除 operating-points-v2」结论作废；
+> 6.12 的 0027 已同步改为保留 OPP、禁用继承的 l2/l5 并给 USB PHY 提供
+> fixed-1p8。下面保留 v24–v28 的历史结论以便追踪，当前行为以 2026-12-23
+> 一段为准。v28 对照构建（0027 移到 `patches/disabled/`）已经判定该补丁
+> **不是**那次启动回归的唯一来源——v24（无）、v25/v26（有）、v28（无）四种
+> 组合都在用户态之前停住，见 `docs/V28_BISECT_0027.md`。v29 起文件移回
+> `patches/`，断言自动切回“修复形态”。
 
-`v24` 刷进路由器 B 后链路有 carrier 但 LAN 零流量、拿不到 DHCP。FIT 装载
-地址（0024）、eMMC（0021）、升级 tar 都已核对无误；缺的是 24.10 在同一颗
-芯片上用真机试出来的三条启动条件，`patches/0027` 把它们搬进板级 DTS：
+`v24` 刷进路由器 B 后链路有 carrier 但 LAN 零流量、拿不到 DHCP。当时
+`patches/0027` 搬了 sleep_clk、NSS 保留区和 CPU OPP 三条；2026-12-23 起
+0027 的实际内容：
 
-- **CPU OPP**：`ipq9574.dtsi` 给四个 CPU 都挂 `operating-points-v2`，而本
-  目标打开 `CONFIG_CPUFREQ_DT`/`CONFIG_CPUFREQ_DT_PLATDEV`（allowlist 里有
-  `qcom,ipq9574`）/`CONFIG_ARM_QCOM_CPUFREQ_NVMEM`，cpufreq-dt 会注册；它
-  第一次 `dev_pm_opp_set_rate()` 重写 APCS mux 与 A73 PLL，板子在用户态之前
-  静默死亡（24.10 v52–v54 的真机结果，v50/v55 都能到用户态）。本内核没有这些
-  核的电压管理，本来也没有安全的调频可做。0027 用四个
-  `&CPUn { /delete-property/ operating-points-v2; };` 关掉它。
+- **cpufreq / MP5496**：保留 mainline `ipq9574.dtsi` 的 CPU OPP（四个 CPU
+  继续带 `operating-points-v2` 和 `cpu-supply = <&ipq9574_s1>`，7 个 OPP
+  的真实电压/掩码不变）。25.12 继承的 `ipq9574-rdp-common.dtsi` 把 l2/l5
+  与 s1 放在同一个 `rpm_requests` 组；本板 RPM 对 LDO5 返回 `-ENXIO`
+  （resource does not exist），`qcom_smd-regulator` probe 在首个失败子节点
+  处整体回滚，导致 s1 永不注册、cpufreq 停在 APPSBL 的 800 MHz。0027
+  禁用 l2/l5，并把 `usb_0_qmpphy`/`usb_0_qusbphy` 的 `vdda-pll-supply`
+  改到 `fixed-1p8`（1.8 V，always-on/boot-on）。24.10-6.6 的等价修复已真机
+  验证：7 个频点切换正常、performance 2208 MHz、四核满载稳定。
 - **sleep_clk**：`ipq9574-rdp-common.dtsi` 给它赋 32 kHz；24.10 的记录是
   “每个起不来的 DTB 都有这个速率”，出厂可用 DTS 故意不写。唯一消费者
   `qcom_wdt` 会停在 deferred probe，系统照常启动。0027 删掉这个速率。
@@ -501,14 +507,18 @@ B 刷入后 eth1 绑定 `driver [Qualcomm QCA8081]`，USB 2.5G 卡直连 eth1 �
   窗口，mainline `ipq9574.dtsi` 不保留；0024 的 `0x42200000` 装载地址紧挨着它。
   0027 补 `nss@40000000` 的 `no-map` 保留。
 
-`prepare-tree.sh` 在源码层断言这三条，`verify-image.sh` 反编译编出的 DTB 再
-断言一次（同一段检查对 v24 的 DTB 全部判失败）。静态验证记录见
-`docs/V21_BOOT_AND_FAN_FIX.md` §5。
+`prepare-tree.sh` 在源码层断言这些条件（含 cpufreq/RPM regulator 的 Kconfig
+门控），`verify-image.sh` 反编译编出的 DTB 再断言一次。静态验证记录见
+`docs/V21_BOOT_AND_FAN_FIX.md` §5（历史 v21/v24 分析）。
 
-**真机状态**：v25、v26 带着 0027 仍未启动，且恢复模式取证证明它们从未
-到达用户态（overlay 尾部 ext4 `s_mnt_count = 0`），见
-`docs/V26_RECOVERY_DIAG_2026-11-15.md`。0027 因此从“已修复”降级为
-“待验证的假设”，当前以 v28 对照构建检验。
+**真机状态（6.12）**：2026-12-24 真机 PASS（本地测试路由器，从 24.10 刷入
+`sysupgrade -F -n`，镜像 sha256 `0d5b7654…`）：6.12.112、`cpufreq-dt` 注册，
+`policy0` 列出全部 7 个频点；逐一 pin 频点验证 `scaling_cur_freq` /
+`cpuinfo_cur_freq` 与 s1 电压匹配（936→725000 uV、1104→787500、1200/1416→
+862500、1488→925000、1800→987500、2208→1062500）；`performance` 下四核满载
+全部 2208000 MHz、s1 1062500 uV；多次重启后 cpufreq 仍正常。期间重启曾命中
+已知的 eth0 USXGMII AN 坏启动（看门狗放弃后经 WiFi 再重启一次恢复），与
+cpufreq/0027 无关。24.10 的等价修复此前已真机 PASS（`15757fc`）。
 
 ### 升级（sysupgrade）与 A/B 槽位（`patches/0022`）
 
@@ -1057,8 +1067,9 @@ dry-run 与 `verify-image.sh` 的断言覆盖。
   额外的 `0:ART` 提取脚本；QSDK NSS Wi-Fi offload 仍未接入（见
   `docs/NSS_WIFI_OFFLOAD_QSDK_TRACKING.md`）。
 - 板级细节：LAN/WAN 端口映射（Stage 2.4）、PWM 风扇与 RGB 引脚复用
-  （`patches/0025`/`0026`）、启动阻塞（CPU OPP / sleep_clk / NSS 保留区，
-  `patches/0027`）均已在真机验证；LAN 侧 MAC 由 S19 固定（eth1–eth3 从
+  （`patches/0025`/`0026`）、启动条件（sleep_clk / NSS 保留区，`patches/0027`）
+  均已在真机验证；MP5496 s1 的 cpufreq 修复于 2026-12-23 从 24.10 同步
+  （24.10 真机 PASS，6.12 已于 2026-12-24 真机 PASS）；LAN 侧 MAC 由 S19 固定（eth1–eth3 从
   eth0 派生，`patches/0045` 保证此时刻由随机 MAC 起步），LED/按键仍沿用 RDP433 默认值，未做板级定制。
 
 原文的「Stage 1 产物只用于确认镜像能编译、**在 Stage 2/3 完成前不要刷入

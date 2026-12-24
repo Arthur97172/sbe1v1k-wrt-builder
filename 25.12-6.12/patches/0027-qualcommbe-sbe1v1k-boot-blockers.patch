@@ -1,70 +1,99 @@
 From: SBE1V1K build <noreply@example.invalid>
-Subject: [PATCH] qualcommbe: sbe1v1k: carry over the 24.10 boot blockers
+Subject: [PATCH] qualcommbe: sbe1v1k: fix boot blockers and enable cpufreq
 
 v24 刷进路由器 B 后链路有 carrier 但 LAN 零流量、拿不到 DHCP，系统没有
-起到用户态。对比 24.10-6.6 的真机结论，25.12 的设备树缺了三处已经在
-同一块板子上被证明为启动阻塞的写法（24.10 的
+起到用户态。对比 24.10-6.6 的真机结论，25.12 的设备树补上同一块板子
+上已经验证的启动条件（24.10 的
 build/p-b/files/arch/arm64/boot/dts/qcom/ipq9574-sbe1v1k.dts 是基线）：
 
-1. CPU OPP 表。ipq9574.dtsi 给四个 CPU 都挂 operating-points-v2；
-   qualcommbe 的 config-6.12 打开 CONFIG_CPUFREQ_DT、
-   CONFIG_CPUFREQ_DT_PLATDEV（cpufreq-dt-platdev.c 里有
-   "qcom,ipq9574"）与 CONFIG_ARM_QCOM_CPUFREQ_NVMEM，于是 cpufreq-dt
-   在 OPP 表可用时就会注册。它第一次 dev_pm_opp_set_rate() 重写 APCS
-   mux 和 A73 PLL，板子在用户态之前静默死亡。24.10 同一颗芯片上：
-   v52/v53/v54（cpufreq 上线）都没到用户态，v50（cpufreq 注册失败）和
-   v55（OPP 表不存在）都起来了。两个内核都没有这些核的电压管理
-   （没有 CPR/APM），本来也没有安全的调频可做。
-
-2. sleep_clk 的 32 kHz 速率。ipq9574-rdp-common.dtsi 给它赋了
+1. sleep_clk 的 32 kHz 速率。ipq9574-rdp-common.dtsi 给它赋了
    clock-frequency；24.10 的记录是“每个起不来的 DTB 都有这个速率”，
    出厂可用 DTS 故意不写。它唯一的消费者是 qcom_wdt，删掉后看门狗停在
    deferred probe，系统照常启动（24.10 v55，2026-11-13）。
 
-3. nss@40000000 的 32 MiB 保留区（0x40000000..0x42000000，厂商内存图，
+2. nss@40000000 的 32 MiB 保留区（0x40000000..0x42000000，厂商内存图，
    S1/S2 都有）。mainline ipq9574.dtsi 不保留它，内核分配器会把这 32 MiB
    发出去；0024 用的 0x42200000 装载地址正好紧挨着它。
 
-DHCP 与 WiFi 的相关性尚未在真机上区分，因此这里只搬 24.10 已被硬件
-证明的启动条件，不引入新机制。DTB 已用 dtc 编译并反编译核对：cpus 下
-没有 operating-points-v2，sleep-clk 没有 clock-frequency，
+3. cpufreq 与 MP5496。旧版 0027 曾把 CPU 的 operating-points-v2 删掉，
+   认为 cpufreq 会导致静默死亡；24.10-6.6 的 cpufreq 修复（2026-12-23）
+   真机证明根因是 CPU 没有可用的 regulator 供电。mainline ipq9574.dtsi
+   的 7 个 OPP 电压/速度分档掩码本来就是真实值，只要 MP5496 s1 真的注册
+   出来并作为 cpu-supply，7 个频点全部切换正常、performance 2208 MHz、
+   四核满载稳定。因此删除 OPP 的做法已撤销。
+
+   但 25.12 继承的 ipq9574-rdp-common.dtsi 在同一个 rpm_requests 组里还
+   声明了 l2/l5（always-on/boot-on）；本板 RPM 对 LDO5 返回
+   "resource does not exist"（-ENXIO），qcom_smd-regulator 的 probe
+   遇到第一个失败子节点就整体返回并回滚已注册的 s1，导致 cpu-supply
+   始终解析失败。这里只保留 s1：禁用 l2/l5，并把原本消费 l5 的
+   usb_0_qmpphy / usb_0_qusbphy vdda-pll-supply 改到同电压（1.8 V）的
+   fixed always-on regulator，避免 USB PHY 引用未注册的 l5。
+
+DHCP 与 WiFi 的相关性尚未在真机上区分，因此这里只保留 24.10 已被硬件
+证明的启动/供电条件，不引入新机制。DTB 已用 dtc 编译并反编译核对：
+cpus 下保留 operating-points-v2 与 cpu-supply，rpm_requests 的 l2/l5 为
+disabled、s1 仍在，fixed-1p8 存在，sleep-clk 没有 clock-frequency，
 reserved-memory 含 nss@40000000。CI 在 prepare-tree（源码断言）与
 verify-image（反编译编出的 DTB）两处检查。
 
-Status: static only, NOT TESTED on hardware.
+24.10-6.6 的等价修复已验证（2026-12-23）；本 25.12 补丁于 2026-12-24 在本地
+测试路由器真机验证通过：cpufreq-dt 注册、7 个 OPP 逐个切换且 s1 电压对应、
+performance 2208 MHz 四核满载、重启后仍正常。
+Status: hardware verified on 2026-12-24.
 ---
 --- a/target/linux/qualcommbe/files/arch/arm64/boot/dts/qcom/ipq9574-sbe1v1k.dts
 +++ b/target/linux/qualcommbe/files/arch/arm64/boot/dts/qcom/ipq9574-sbe1v1k.dts
-@@ -654,3 +654,54 @@
+@@ -654,3 +654,74 @@
  		     <0 334 4>,		/* PPEDS 3 Rx desc */
  		     <0 358 4>;		/* PPEDS 3 Rx fill */
  };
 +/*
 + * ---------------------------------------------------------------------------
-+ * Boot blockers carried over from the hardware-proven 24.10-6.6 board tree
++ * Boot conditions carried over from the hardware-proven 24.10-6.6 board tree
 + * ---------------------------------------------------------------------------
 + */
 +
 +/*
-+ * Disable cpufreq on this board.
++ * CPU frequency scaling (cpufreq).
 + *
-+ * ipq9574.dtsi gives all four CPUs an operating-points-v2 table, and the
-+ * qualcommbe target turns on CONFIG_CPUFREQ_DT, CONFIG_CPUFREQ_DT_PLATDEV
-+ * (cpufreq-dt-platdev.c matches "qcom,ipq9574") and
-+ * CONFIG_ARM_QCOM_CPUFREQ_NVMEM, so cpufreq-dt registers as soon as the OPP
-+ * table resolves.  Its first dev_pm_opp_set_rate() reprograms the APCS mux
-+ * and the A73 PLL and the board dies silently before userland.  The same
-+ * silicon produced exactly that on 24.10-6.6: v52/v53/v54 (cpufreq online)
-+ * never reached userland, while v50 (cpufreq could not register at all) and
-+ * v55 (OPP table absent) both did.  Neither kernel has voltage management
-+ * for these cores (no CPR/APM), so there is no safe transition to offer
-+ * anyway; APPSBL already left the CPUs at a usable rate.  Every 25.12 image
-+ * up to v24 still carried the table and never booted.
++ * ipq9574.dtsi already carries the real OPP voltages and speed-bin masks and
++ * gives all four CPUs cpu-supply = <&ipq9574_s1>.  The 24.10-6.6 cpufreq fix
++ * proved on hardware that the OPP table itself is not a boot blocker: with
++ * MP5496 s1 actually registered, all seven OPPs switch cleanly up to
++ * 2.208 GHz, while the old "delete operating-points-v2" workaround left the
++ * cores at the APPSBL rate.  Keep the mainline OPP table here.
++ *
++ * ipq9574-rdp-common.dtsi declares l2 and l5 next to s1 in the same
++ * rpm_requests group, with regulator-always-on/boot-on.  This board's RPM
++ * rejects LDO5 ("resource does not exist" -> -ENXIO), and qcom_smd-regulator
++ * returns on the first failing child, unwinding the already registered s1;
++ * cpufreq-dt then never gets its cpu-supply.  Register only s1: disable the
++ * unused l2 and the rejected l5, and move the two USB PHY vdda-pll-supply
++ * consumers (which expected l5's fixed 1.8 V) to a fixed always-on 1.8 V
++ * regulator with the same voltage.
 + */
-+&CPU0 { /delete-property/ operating-points-v2; };
-+&CPU1 { /delete-property/ operating-points-v2; };
-+&CPU2 { /delete-property/ operating-points-v2; };
-+&CPU3 { /delete-property/ operating-points-v2; };
++&mp5496_l2 { status = "disabled"; };
++&mp5496_l5 { status = "disabled"; };
++
++/ {
++	regulator_fixed_1p8: fixed-1p8 {
++		compatible = "regulator-fixed";
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-boot-on;
++		regulator-always-on;
++		regulator-name = "fixed_1p8";
++	};
++};
++
++&usb_0_qmpphy {
++	vdda-pll-supply = <&regulator_fixed_1p8>;
++};
++
++&usb_0_qusbphy {
++	vdda-pll-supply = <&regulator_fixed_1p8>;
++};
 +
 +/*
 + * Drop the 32 kHz sleep clock rate that ipq9574-rdp-common.dtsi assigns.  In

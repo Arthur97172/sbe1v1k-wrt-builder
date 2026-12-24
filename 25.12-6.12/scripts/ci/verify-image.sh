@@ -141,17 +141,62 @@ if [ -n "$DTB" ] && [ -f "$DTB" ]; then
 		else
 			bad "DTB 没有风扇 cooling map：pwm-fan 不会降速"
 		fi
-		# 启动阻塞（0027）：v24 刷入后起不来。24.10 在同一颗芯片上的真机
-		# 结论是三条硬条件——cpus 不能残留 operating-points-v2（否则
-		# cpufreq-dt 注册、重写 A73 PLL，静默死在用户态之前）、sleep-clk
-		# 不能带 clock-frequency、必须保留 nss@40000000。反编译编出的 DTB
-		# 检查，防止源文件写对了却没进镜像。0027 在 patches/disabled/ 时
-		# （v28 对照构建）断言方向相反：镜像必须是"三条都不做"的形态。
+		# 启动/供电条件（0027）：v24 刷入后起不来。24.10 的真机结论是
+		# sleep-clk 不能带 clock-frequency、必须保留 nss@40000000；同一轮
+		# cpufreq 修复（2026-12-23）证明 CPU OPP 本身可用，需要 4 个 CPU 都带
+		# operating-points-v2/cpu-supply，rpm_requests 里 s1 保留、l2/l5
+		# disabled，USB PHY 的 vdda-pll-supply 指向 fixed-1p8（否则 l5 会让
+		# 整组 regulator probe 回滚，s1 注册不出来）。反编译编出的 DTB 检查，
+		# 防止源文件写对了却没进镜像。0027 在 patches/disabled/ 时（v28 对照
+		# 构建）断言方向相反：镜像必须是"去掉 0027"的形态。
 		if ls "$PROJ"/patches/0027-*.patch >/dev/null 2>&1; then
-			if grep -q 'operating-points-v2 = <' "$DTBDEC"; then
-				bad "DTB 的 CPU 仍带 operating-points-v2：cpufreq-dt 会注册并重写 A73 PLL，真机静默死亡"
+			CPUOPP=$(grep -c 'operating-points-v2 = <' "$DTBDEC" || true)
+			CPUSUP=$(grep -c 'cpu-supply = <' "$DTBDEC" || true)
+			if [ "$CPUOPP" -eq 4 ] && [ "$CPUSUP" -eq 4 ]; then
+				ok "DTB 的 4 个 CPU 都带 operating-points-v2 与 cpu-supply（cpufreq-dt 可注册）"
 			else
-				ok "DTB 的 CPU 没有 operating-points-v2（cpufreq-dt 不会注册）"
+				bad "DTB 的 CPU OPP 不完整（operating-points-v2=$CPUOPP，cpu-supply=$CPUSUP，应各 4 个）"
+			fi
+			# opp-table-cpu 带 7 个 opp-* 子节点，按花括号深度截取整段，
+			# 不能遇到第一个 "};" 就停（那只是第一个 OPP 子节点的结尾）。
+			OPP=$(awk '
+				/^[[:space:]]*opp-table-cpu \{/ { on=1; depth=0 }
+				on {
+					print
+					depth += gsub(/\{/, "{") - gsub(/\}/, "}")
+					if (depth == 0) exit
+				}' "$DTBDEC")
+			if printf '%s\n' "$OPP" | grep -q 'compatible = "operating-points-v2-kryo-cpu"' &&
+			   [ "$(printf '%s\n' "$OPP" | grep -c 'opp-hz = <' || true)" -eq 7 ] &&
+			   printf '%s\n' "$OPP" | grep -q 'opp-microvolt = <0xb1008>' &&
+			   printf '%s\n' "$OPP" | grep -q 'opp-microvolt = <0x103664>'; then
+				ok "DTB 保留 7 个 CPU OPP，真实电压 725000..1062500 uV"
+			else
+				bad "DTB 的 CPU OPP 表不完整或电压不是真实值"
+			fi
+			S1REG=$(awk '/^[[:space:]]*s1 \{/{on=1} on{print} on && /^[[:space:]]*\};/{exit}' "$DTBDEC")
+			L2REG=$(awk '/^[[:space:]]*l2 \{/{on=1} on{print} on && /^[[:space:]]*\};/{exit}' "$DTBDEC")
+			L5REG=$(awk '/^[[:space:]]*l5 \{/{on=1} on{print} on && /^[[:space:]]*\};/{exit}' "$DTBDEC")
+			if printf '%s\n' "$S1REG" | grep -q 'regulator-min-microvolt' &&
+			   ! printf '%s\n' "$S1REG" | grep -q 'status = "disabled"' &&
+			   printf '%s\n' "$L2REG" | grep -q 'status = "disabled"' &&
+			   printf '%s\n' "$L5REG" | grep -q 'status = "disabled"'; then
+				ok "DTB 的 rpm_requests 只启用 s1（l2/l5 已 disabled）"
+			else
+				bad "DTB 的 MP5496 regulator 组不对：s1 缺失/被禁用，或 l2/l5 未 disabled（会拖垮 s1）"
+			fi
+			FIXED=$(awk '/fixed-1p8 \{/{on=1} on{print} on && /^[[:space:]]*\};/{exit}' "$DTBDEC")
+			FIXED_PH=$(printf '%s\n' "$FIXED" | awk '/^[[:space:]]*phandle = <0x[0-9a-f]*>;$/ {gsub(/.*<|>;$/, ""); print; exit}')
+			if printf '%s\n' "$FIXED" | grep -q 'compatible = "regulator-fixed"' &&
+			   printf '%s\n' "$FIXED" | grep -q 'regulator-min-microvolt = <0x1b7740>' &&
+			   printf '%s\n' "$FIXED" | grep -q 'regulator-max-microvolt = <0x1b7740>' &&
+			   printf '%s\n' "$FIXED" | grep -q 'regulator-always-on' &&
+			   printf '%s\n' "$FIXED" | grep -q 'regulator-boot-on' &&
+			   [ -n "$FIXED_PH" ] &&
+			   [ "$(grep -c -F "vdda-pll-supply = <$FIXED_PH>;" "$DTBDEC" || true)" -eq 2 ]; then
+				ok "DTB 有 fixed-1p8（1.8 V always-on），两个 USB PHY 的 vdda-pll-supply 都指向它"
+			else
+				bad "DTB 的 fixed-1p8 或 USB PHY vdda-pll-supply 重定向缺失（可能引用已禁用的 l5）"
 			fi
 			SLP=$(awk '/sleep-clk \{/{on=1} on{print} on && /^[[:space:]]*\};/{exit}' "$DTBDEC")
 			if printf '%s\n' "$SLP" | grep -q 'clock-frequency'; then
@@ -167,10 +212,20 @@ if [ -n "$DTB" ] && [ -f "$DTB" ]; then
 				bad "DTB 没有 nss@40000000 保留区（内核会把 NSS 固件窗口当普通内存分配）"
 			fi
 		else
-			if grep -q 'operating-points-v2 = <' "$DTBDEC"; then
-				ok "对照构建：DTB 的 CPU 仍带 operating-points-v2（0027 未启用）"
+			CPUOPP=$(grep -c 'operating-points-v2 = <' "$DTBDEC" || true)
+			if [ "$CPUOPP" -eq 4 ]; then
+				ok "对照构建：DTB 的 4 个 CPU 仍带 operating-points-v2（0027 未启用）"
 			else
-				bad "对照构建不一致：DTB 的 CPU 没有 operating-points-v2，镜像不是去掉 0027 的形态"
+				bad "对照构建不一致：DTB 的 CPU OPP 不完整，镜像不是去掉 0027 的形态"
+			fi
+			L2REG=$(awk '/^[[:space:]]*l2 \{/{on=1} on{print} on && /^[[:space:]]*\};/{exit}' "$DTBDEC")
+			L5REG=$(awk '/^[[:space:]]*l5 \{/{on=1} on{print} on && /^[[:space:]]*\};/{exit}' "$DTBDEC")
+			if ! printf '%s\n' "$L2REG" | grep -q 'status = "disabled"' &&
+			   ! printf '%s\n' "$L5REG" | grep -q 'status = "disabled"' &&
+			   ! grep -q 'fixed-1p8 {' "$DTBDEC"; then
+				ok "对照构建：DTB 未禁用 l2/l5 且没有 fixed-1p8（0027 未启用）"
+			else
+				bad "对照构建不一致：DTB 仍有 0027 的 regulator 改动，镜像不是去掉 0027 的形态"
 			fi
 			SLP=$(awk '/sleep-clk \{/{on=1} on{print} on && /^[[:space:]]*\};/{exit}' "$DTBDEC")
 			if printf '%s\n' "$SLP" | grep -q 'clock-frequency'; then
