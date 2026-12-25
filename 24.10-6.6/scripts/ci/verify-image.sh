@@ -189,13 +189,14 @@ else
 	ok "镜像内 /etc/banner 无占位符"
 fi
 
-VLINE=$(grep -m1 '^ Version:' "$ROOTFS/etc/banner" || true)
+VLINE=$(grep -m1 -E '^[[:space:]]*Version:' "$ROOTFS/etc/banner" || true)
 say "版本行:${VLINE:- <缺失>}"
-case "$VLINE" in
-	" Version: "*) ok "版本行存在" ;;
-	*) bad "缺少版本行" ;;
-esac
-if printf '%s' "$VLINE" | grep -Eq '^ Version: 24\.10-SNAPSHOT \(sbe1v1k-'; then
+if printf '%s' "$VLINE" | grep -Eq '^[[:space:]]*Version: '; then
+	ok "版本行存在"
+else
+	bad "缺少版本行"
+fi
+if printf '%s' "$VLINE" | grep -Eq '^[[:space:]]*Version: 24\.10-SNAPSHOT \(sbe1v1k-'; then
 	ok "版本行为本项目实际版本串"
 else
 	bad "版本行不是 24.10-SNAPSHOT (sbe1v1k-…) 形式"

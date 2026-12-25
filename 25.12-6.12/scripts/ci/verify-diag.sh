@@ -287,7 +287,7 @@ if [ -f "$BANNER" ]; then
 	if grep -Eq '%[VCRD]|VERXXXX|WRTVERSIONINFO' "$BANNER"; then
 		bad "rootfs /etc/banner 仍含未替换的占位符"
 	else
-		ok "rootfs /etc/banner 无占位符：$(grep -m1 '^ Version:' "$BANNER" | sed 's/^ *//')"
+		ok "rootfs /etc/banner 无占位符：$(grep -m1 -E '^[[:space:]]*Version:' "$BANNER" | sed 's/^[[:space:]]*//')"
 	fi
 else
 	bad "rootfs 缺少 /etc/banner"

@@ -137,7 +137,7 @@ sed -i \
 	-e "s|%R|$(esc "$RV")|g" \
 	"$BANNER"
 
-echo "[render] banner 版本行: $(grep '^ Version:' "$BANNER" | tr -d '\r')"
+echo "[render] banner 版本行: $(grep -E '^[[:space:]]*Version:' "$BANNER" | tr -d '\r')"
 
 # 失败要显式失败，不做静默降级
 if grep -Eq '%[VCRD]|VERXXXX|WRTVERSIONINFO' "$BANNER"; then
@@ -145,7 +145,7 @@ if grep -Eq '%[VCRD]|VERXXXX|WRTVERSIONINFO' "$BANNER"; then
 	grep -nE '%[VCRD]|VERXXXX|WRTVERSIONINFO' "$BANNER" >&2
 	exit 1
 fi
-if ! grep -Fxq " Version: $VN ($RV)" "$BANNER"; then
+if ! sed 's/^[[:space:]]*//' "$BANNER" | grep -Fxq "Version: $VN ($RV)"; then
 	echo "render-overlay: banner 缺少期望的版本行： Version: $VN ($RV)" >&2
 	exit 1
 fi

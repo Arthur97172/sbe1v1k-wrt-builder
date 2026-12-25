@@ -74,7 +74,7 @@ OPENWRT_SHA=${OPENWRT_SHA:-f3f5c2e54bf432b444e36b1a77077ff476361825}
 # 而提交短 SHA 天然满足。
 SBE_COMMIT=$(git -C "$PROJ/.." rev-parse --short=8 HEAD 2>/dev/null || true)
 [ -n "$SBE_COMMIT" ] || SBE_COMMIT=${OPENWRT_SHA:0:8}
-REVISION=${SBE_REVISION:-sbe1v1k-25.12-$SBE_COMMIT}
+REVISION=${SBE_REVISION:-sbe1v1k-6.12-$SBE_COMMIT}
 
 # feed 提交固定为 2026-10-23 本地装配时 feeds update 的结果。
 feed_sha() {

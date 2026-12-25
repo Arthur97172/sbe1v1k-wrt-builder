@@ -367,9 +367,9 @@ else
 	ok "镜像内 /etc/banner 无占位符"
 fi
 
-VLINE=$(grep -m1 '^ Version:' "$ROOTFS/etc/banner" || true)
+VLINE=$(grep -m1 -E '^[[:space:]]*Version:' "$ROOTFS/etc/banner" || true)
 say "版本行:${VLINE:- <缺失>}"
-printf '%s' "$VLINE" | grep -Eq '^ Version: 25\.12-SNAPSHOT \(sbe1v1k-' \
+printf '%s' "$VLINE" | grep -Eq '^[[:space:]]*Version: 25\.12-SNAPSHOT \(sbe1v1k-' \
 	&& ok "版本行为本项目实际版本串" \
 	|| bad "版本行不是 25.12-SNAPSHOT (sbe1v1k-…) 形式"
 

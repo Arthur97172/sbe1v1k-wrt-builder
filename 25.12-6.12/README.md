@@ -1444,7 +1444,7 @@ PORT_TX_COUNTER_TBL）。这两组计数器在故障态仍精确累计，且包�
 
 - `files/` 由 `include/image.mk` 原样复制进 rootfs，**不经过** `VERSION_SED_SCRIPT`，
   所以 banner 里的 `%V`/`%R` 必须由 `render-overlay.sh` 在构建前替换。
-- 构建树的 `version` 文件由 `prepare-tree.sh` 生成，形如 `sbe1v1k-25.12-642bd12b`：
+- 构建树的 `version` 文件由 `prepare-tree.sh` 生成，形如 `sbe1v1k-6.12-642bd12b`：
   末尾是**本项目仓库**当前提交的短 SHA，随每次提交自动变化，不写死里程碑名
   （早期的 `stage1` 是 2026-10-23 首次装配时的残留）。没有 git 元数据时回退到
   钉住的上游 OpenWrt 提交短 SHA，也可用 `SBE_REVISION` 覆盖。注意**最后一个

@@ -172,8 +172,8 @@ check_rootfs() {
 	else
 		ok "[$tag] 镜像内 /etc/banner 无占位符"
 	fi
-	VLINE=$(grep -m1 '^ Version:' "$R/etc/banner" || true)
-	printf '%s' "$VLINE" | grep -Eq '^ Version: .*\(sbe1v1k-6\.18-[0-9a-f]+\)' \
+	VLINE=$(grep -m1 -E '^[[:space:]]*Version:' "$R/etc/banner" || true)
+	printf '%s' "$VLINE" | grep -Eq '^[[:space:]]*Version: .*\(sbe1v1k-6\.18-[0-9a-f]+\)' \
 		&& ok "[$tag] banner 版本行：$VLINE" \
 		|| bad "[$tag] banner 版本行不是 25.12-SNAPSHOT (sbe1v1k-6.18-…) 形式：${VLINE:-<缺失>}"
 
