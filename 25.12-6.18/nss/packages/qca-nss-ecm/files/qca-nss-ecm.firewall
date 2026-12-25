@@ -16,14 +16,24 @@
 # OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 #
 
-# NSS 目录只对 NSS 数据通路镜像有意义；mainline 镜像共用 rootfs，且不带
-# iptables，直接退出（判据见 /usr/lib/sbe1v1k/nss-board）。
+# 运行期数据通路门控：mainline 设备树保留 soc@0/ethernet@3a000000 时安静
+# 退出（判据见 /usr/lib/sbe1v1k/nss-board）。
 /usr/lib/sbe1v1k/nss-board || exit 0
 
-iptables -nvL FORWARD | grep -q "physdev" && iptables -Z FORWARD 1
-iptables -nvL FORWARD | grep -q "physdev" || iptables -I FORWARD -m physdev --physdev-is-bridged -j ACCEPT
+# 25.12 镜像为 nftables-only（fw4），不带 iptables 可执行文件；旧版
+# physdev/iptables 规则及 fw3 分支只在 iptables 确实存在时执行。
+HAVE_IPTABLES=0
+if command -v iptables >/dev/null 2>&1; then
+	HAVE_IPTABLES=1
+fi
+
+if [ "$HAVE_IPTABLES" = 1 ]; then
+	iptables -nvL FORWARD | grep -q "physdev" && iptables -Z FORWARD 1
+	iptables -nvL FORWARD | grep -q "physdev" || iptables -I FORWARD -m physdev --physdev-is-bridged -j ACCEPT
+fi
 
 if grep -q "fw3" /etc/init.d/firewall; then
+	[ "$HAVE_IPTABLES" = 1 ] || exit 0
 	iptables -nvL | grep -q "Chain RATE-LIMIT" && iptables -F RATE-LIMIT
 	iptables -nvL | grep -q "Chain RATE-LIMIT" || iptables -N RATE-LIMIT
 	iptables -A RATE-LIMIT --match limit --limit 1000/sec --limit-burst 1000 -j RETURN

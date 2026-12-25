@@ -260,6 +260,9 @@ check_rootfs() {
 		grep -q 'nss-board' "$R/$f" 2>/dev/null \
 			&& ok "[$tag] /$f 按数据通路门控" || bad "[$tag] /$f 缺 nss-board 门控"
 	done
+	grep -q 'command -v iptables' "$R/etc/firewall.d/qca-nss-ecm" 2>/dev/null \
+		&& ok "[$tag] firewall.d 按 iptables 存在门控（nftables-only 镜像不报错）" \
+		|| bad "[$tag] firewall.d 未按 iptables 存在门控（nftables-only 镜像会报 not found）"
 	# MESH 助手的有线回程口（design B）：eth0 挂到 bat0 时，attach 三条
 	# 路径都不得把它抢回 br-lan；角色切换也必须先拒绝。
 	grep -qF '[ "$(master)" = "bat0" ]' "$R/usr/sbin/eth0-lan-attach" 2>/dev/null \

@@ -626,6 +626,14 @@ if ls "$ROOTFS/etc/modules.d" 2>/dev/null | grep -qE 'qca-nss-phy|qca8084'; then
 else
 	bad "PHY 驱动的自动装载条目不见了（以太网 PHY 不会初始化）"
 fi
+# firewall.d 钩子必须按 iptables 是否存在门控：25.12 是 nftables-only 镜像，
+# 否则每次 firewall (re)start 都会报 iptables: not found。
+if [ -f "$ROOTFS/etc/firewall.d/qca-nss-ecm" ] &&
+   grep -q 'command -v iptables' "$ROOTFS/etc/firewall.d/qca-nss-ecm"; then
+	ok "firewall.d 按 iptables 存在门控（nftables-only 镜像不报错）"
+else
+	bad "firewall.d 未按 iptables 存在门控（nftables-only 镜像会报 not found）"
+fi
 
 # ---- SSDK 用户态工具（阶段 B，端口角色运行期改表）--------------------------
 # sbe-port-roles 靠它写芯片级成员表；镜像里缺任何一个文件，eth0/none 角色
