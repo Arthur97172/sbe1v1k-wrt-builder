@@ -1,5 +1,5 @@
 From: SBE1V1K build <noreply@example.invalid>
-Subject: [PATCH] rtl8261n: phylib suspend 恢复后重跑 config_init
+Subject: [PATCH] rtl8261n: 修复 phylib suspend 恢复后假 10G 环回
 
 现象（2026-11-25，24.10 v117-2 真机实证；本树驱动同源）：运行期角色
 切换（或任何一次管理员 `ip link set eth0 down/up`）之后，eth0 进入
@@ -14,22 +14,43 @@ phy_stop -> PHY_HALTED -> phy_suspend（驱动 .suspend = MMD1.0 bit11
 再上电后，如果不重做 config_init 里的 MMD30 0x145 硬件复位与固件
 patch，铜缆 autoneg 引擎就再也起不来。
 
+2026-12-24 真机寄存器取证进一步确认：config_init() 的 MMD30 0x145
+软复位会把 MMD1.0 bit11（PMA power down）重新置 1。开机路径上
+config_init() 先于 phy_start() 的 resume 执行，resume 的最后一次
+power_normal 会把断电位清掉；而 suspend 恢复路径是在 resume 内才调用
+config_init()，若不再清断电位，PHY 会停在 power down，显式重启 AN 也
+不会起链路。
+
 修法：.resume 检测到本次确实从 suspend 恢复（phydev->suspended 仍为
 true；phy_suspend/__phy_resume 的置位时序保证这一点，见
-drivers/net/phy/phy_device.c）时，先 power_normal 再重跑
-rtkphy_config_init()，与开机路径一致；无 suspend 的 resume（开机首次
-phy_start）保持原逻辑。附带一行 phydev_info 便于真机确认路径被走到。
+drivers/net/phy/phy_device.c）时：
+  1. 先清断电位并等待 20ms，重跑 rtkphy_config_init()；
+  2. 再次调用 rtk_phylib_c45_power_normal()，清掉 MMD30 软复位留下的
+     MMD1.0 bit11 断电位；
+  3. 显式调用 rtkphy_c45_config_aneg()：软复位/PMA 断电后铜缆 AN 引擎
+     停止，而 MMD7.0 enable 位可能仍为 1、advertisement 也未变，phylib
+     自己的 config_aneg 可能判定无需动作而跳过 AN restart。
+无 suspend 的 resume（开机首次 phy_start）保持原逻辑。
 
+真机验证 PASS（2026-12-24，25.12-6.12，SBE1V1K，本地测试路由器）：
+  - 开机回归：eth0 2.5G/UP/入 br-lan，eth1 1G WAN DHCP 正常；
+  - 受控 eth0 down/up：resume 后 PMA_CTRL1 0x2840 -> 0x2040，
+    显式 AN restart changed=1，约 4s 后 Link is Up 2.5G，对端 ping 通；
+  - live 角色切换 sbe-port-roles set eth0 -> set eth1 往返：
+    eth0 作 WAN 时 DHCP 成功（192.168.77.150）且 HTTP 取回 200，
+    切回 eth1 WAN 后 eth0 回到 2.5G LAN 且 ping/上游访问正常，
+    无假 10G 环回。
 本树为 24.10 build-fixes/0032 的移植：缺陷代码逐字相同，仅补丁路径
 与 24.10 不同（本树驱动位于 target/linux/generic/files/）。
-真机 NOT TESTED。
 
 --- a/target/linux/generic/files/drivers/net/phy/rtl8261n/rtk_phy.c
 +++ b/target/linux/generic/files/drivers/net/phy/rtl8261n/rtk_phy.c
---- a/target/linux/generic/files/drivers/net/phy/rtl8261n/rtk_phy.c
-+++ b/target/linux/generic/files/drivers/net/phy/rtl8261n/rtk_phy.c
-@@ -163,11 +163,32 @@
+@@ -161,13 +161,59 @@
+     return ret;
+ }
  
++static int rtkphy_c45_config_aneg(struct phy_device *phydev);
++
  static int rtkphy_c45_resume(struct phy_device *phydev)
  {
 +    int ret;
@@ -45,6 +66,8 @@ phy_start）保持原逻辑。附带一行 phydev_info 便于真机确认路径�
 +    if (ret)
 +        return ret;
 +
++    msleep(20);
++
 +    /*
 +     * phylib power-cycles the PHY on every phy_stop()/phy_start() cycle
 +     * (PHY_HALTED -> phy_suspend -> here), e.g. when netifd re-opens the
@@ -52,11 +75,32 @@ phy_start）保持原逻辑。附带一行 phydev_info 便于真机确认路径�
 +     * the RTL8261N never brings its copper autonegotiation back up unless
 +     * the hardware reset and firmware patch of config_init() are re-run:
 +     * AN restarts through BMCR / ethtool -s / ssdk_sh all leave the link
-+     * dead until a full reboot (verified on SBE1V1K, 2026-11-25).
++     * dead until a full reboot.
 +     */
 +    if (phydev->suspended) {
 +        phydev_info(phydev, "RTL8261N: re-initializing after suspend\n");
-+        return rtkphy_config_init(phydev);
++        ret = rtkphy_config_init(phydev);
++        if (ret)
++            return ret;
++
++        /*
++         * The MMD30.0x145 soft reset returns MMD1.0 bit 11 (PMA power
++         * down) to 1.  On the boot path phy_start() -> resume runs
++         * power_normal() after config_init(), but here config_init() is
++         * called inside resume, so re-clear power down before starting AN.
++         */
++        ret = rtk_phylib_c45_power_normal(phydev);
++        if (ret)
++            return ret;
++
++        /*
++         * The soft reset and PMA power cycle leave the copper AN engine
++         * stopped while MMD7.0 AN enable can remain set and the
++         * advertisement registers unchanged.  phylib's config_aneg then
++         * sees nothing to do and skips the AN restart.  Explicitly run
++         * config_aneg here to write the advertisement and restart AN.
++         */
++        return rtkphy_c45_config_aneg(phydev);
 +    }
 +
 +    return 0;

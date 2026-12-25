@@ -15,28 +15,49 @@ rtk_phylib_c45_power_low）；phy_start 时 __phy_resume 只清断电位
 autoneg 引擎就再也起不来——这与「断电前一切正常（只摘桥不 down/up 时
 eth0 持续 2500 健康）」和「只有重启能恢复」两个对照事实一致。
 
-修法：.resume 检测到本次确实从 suspend 恢复（phydev->suspended 仍为 true）
-时，先 power_normal 再重跑 rtkphy_config_init()（复位 + phy_patch），与开
-机路径完全一致；无 suspend 的 resume（开机首次 phy_start 等）保持原逻辑。
-附带一行 phydev_info 便于真机确认路径被走到。
+2026-12-24 25.12-6.12 同源驱动的真机寄存器取证进一步确认：config_init()
+的 MMD30 0x145 软复位会把 MMD1.0 bit11（PMA power down）重新置 1；开机
+路径上 config_init() 先于 phy_start() 的 resume 执行，resume 最后一次
+power_normal 会清掉断电位；而 suspend 恢复路径是在 resume 内才调用
+config_init()，若不再清断电位，PHY 会停在 power down，单靠旧版 0032 的
+「power_normal + config_init」仍会得到无链路（v128-2 真机 FAIL 即此）。
 
-真机 NOT TESTED：待刷机验证 live 角色切换后 eth0 能否回到 2500 真链路。
+修法：.resume 检测到本次确实从 suspend 恢复（phydev->suspended 仍为 true）
+时：
+  1. 先 power_normal 并等待 20ms，重跑 rtkphy_config_init()（复位 +
+     phy_patch）；
+  2. 再次调用 rtk_phylib_c45_power_normal()，清掉 MMD30 软复位留下的
+     MMD1.0 bit11 断电位；
+  3. 显式调用 rtkphy_c45_config_aneg()：软复位/PMA 断电后铜缆 AN 引擎
+     停止，而 MMD7.0 enable 位可能仍为 1、advertisement 也未变，phylib
+     自己的 config_aneg 可能判定无需动作而跳过 AN restart。
+无 suspend 的 resume（开机首次 phy_start 等）保持原逻辑。
+
+验证状态：该最终修法已在 25.12-6.12 同源驱动真机 PASS（2026-12-24：
+开机回归、eth0 down/up 自愈、live set eth0/set eth1 往返、eth0 WAN DHCP
+与 HTTP 数据面均通过）；24.10 也已用最终版本地镜像真机 PASS（2026-12-24，
+sha256 8208baeedf30818bd8fb3aec09b1d04ec36acf9c4972030b36a487fb4a143977：
+同样四项判据全部通过，详见 docs/RTL8261N_FAKE_LOOPBACK_FIX-2026-11-25.md）。
 
 --- a/qca/src/linux-6.6/drivers/net/phy/rtl8261n/rtk_phy.c
 +++ b/qca/src/linux-6.6/drivers/net/phy/rtl8261n/rtk_phy.c
-@@ -136,9 +136,30 @@
+@@ -136,9 +136,56 @@
      return ret;
  }
- 
+
 +static int rtkphy_config_init(struct phy_device *phydev);
++static int rtkphy_c45_config_aneg(struct phy_device *phydev);
 +
  static int rtkphy_c45_resume(struct phy_device *phydev)
  {
 -    return rtk_phylib_c45_power_normal(phydev);
-+    int ret = rtk_phylib_c45_power_normal(phydev);
++    int ret;
 +
++    ret = rtk_phylib_c45_power_normal(phydev);
 +    if (ret)
 +        return ret;
++
++    msleep(20);
 +
 +    /*
 +     * phylib power-cycles the PHY on every phy_stop()/phy_start() cycle
@@ -45,14 +66,36 @@ eth0 持续 2500 健康）」和「只有重启能恢复」两个对照事实一
 +     * the RTL8261N never brings its copper autonegotiation back up unless
 +     * the hardware reset and firmware patch of config_init() are re-run:
 +     * AN restarts through BMCR / ethtool -s / ssdk_sh all leave the link
-+     * dead until a full reboot (verified on SBE1V1K, 2026-11-25).
++     * dead until a full reboot.
 +     */
 +    if (phydev->suspended) {
 +        phydev_info(phydev, "RTL8261N: re-initializing after suspend\n");
-+        return rtkphy_config_init(phydev);
++        ret = rtkphy_config_init(phydev);
++        if (ret)
++            return ret;
++
++        /*
++         * The MMD30.0x145 soft reset returns MMD1.0 bit 11 (PMA power
++         * down) to 1.  On the boot path phy_start() -> resume runs
++         * power_normal() after config_init(), but here config_init() is
++         * called inside resume, so re-clear power down before starting AN.
++         */
++        ret = rtk_phylib_c45_power_normal(phydev);
++        if (ret)
++            return ret;
++
++        /*
++         * The soft reset and PMA power cycle leave the copper AN engine
++         * stopped while MMD7.0 AN enable can remain set and the
++         * advertisement registers unchanged.  phylib's config_aneg then
++         * sees nothing to do and skips the AN restart.  Explicitly run
++         * config_aneg here to write the advertisement and restart AN.
++         */
++        ret = rtkphy_c45_config_aneg(phydev);
++        return ret;
 +    }
 +
 +    return 0;
  }
- 
+
  static int rtkphy_c45_config_aneg(struct phy_device *phydev)

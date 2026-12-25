@@ -1,8 +1,10 @@
 # RTL8261N 假 10G 环回：根因定位与修复（2026-11-25）
 
-状态：**根因已定位；0032 已写好并在 v128-2 真机验证——重初始化路径确实
-执行、旧假 10G 幻影未再复现，但 live 角色切换后 eth0 仍拿不回链路（判据 #2
-FAIL），只有重启恢复；开机路径正常。**
+状态：**已修复并真机 PASS。** 旧版 0032（v128-2）真机仅重初始化仍 FAIL；
+2026-12-24 按 25.12-6.12 真机 PASS 的最终修法同步更新 0032（补清 PMA
+断电位 + 显式 AN 重启）并在本地构建 24.10 最终版镜像真机验证：开机回归、
+受控 eth0 down/up 自愈、live `set eth0`/`set eth1` 往返、eth0 WAN DHCP
+与 HTTP 数据面全部通过（见文末 2026-12-24 真机验证记录）。
 
 ## 结论摘要
 
@@ -131,11 +133,78 @@ config_init（13.4 s）与 AN config/restart（~30 s）之间有十余秒间隔�
 2. `sbe-port-roles set eth0`（live）后再 `set eth1`（live）往返：每次
    eth0 都应回到 2500 真链路，对端恢复载波，dmesg 出现
    `RTL8261N: re-initializing after suspend`；
-   **→ v128-2 FAIL（指纹出现、幻影消失，但 eth0 往返后无链路，仅重启可救）**；
+   **→ v128-2 FAIL（指纹出现、幻影消失，但 eth0 往返后无链路，仅重启可救）；
+   2026-12-24 最终版 0032 PASS（见文末真机验证记录）**；
 3. WAN 在新角色下拿到 DHCP，`sbe-port-roles status` 与 board.json 一致。
-   **→ 未测（eth0 无链路）**。
+   **→ 未测（v128-2 eth0 无链路）；2026-12-24 最终版 0032 PASS（见文末）。**
 
 ## 证据
 
 设备侧证据在 `/tmp/sbe-flash/probe-evidence/`（临时目录）：
 `an-restart-experiment-dmesg.txt`、`an-restart-experiment-final.txt`。
+
+## 2026-12-24 根因补充与 0032 同步（25.12-6.12 真机 PASS）
+
+25.12-6.12 同源驱动继续排查并用寄存器证据确认：`rtkphy_config_init()`
+的 MMD30 0x145 软复位会把 MMD1.0 bit11（PMA power down）重新置 1。
+开机路径上 `config_init()` 先于 `phy_start()` 的 resume 执行，resume
+最后一次 `power_normal` 会清掉断电位；suspend 恢复路径在 resume 内才
+调用 `config_init()`，若不再清断电位，PHY 会停在 power down，这正是
+v128-2 旧版 0032「重初始化执行了但仍无链路」的原因。
+
+最终修法（已同步到 `build-fixes/0032-rtl8261n-reinit-on-resume.patch`）：
+
+1. `power_normal` + `msleep(20)` 后重跑 `rtkphy_config_init()`；
+2. 再次 `rtk_phylib_c45_power_normal()` 清掉 MMD1.0 bit11；
+3. 显式调用 `rtkphy_c45_config_aneg()` 写入 advertisement 并重启 AN。
+
+25.12-6.12 真机验证 PASS（2026-12-24）：开机回归、受控 eth0 down/up
+自愈（`PMA_CTRL1` 0x2840 → 0x2040，约 4 s 恢复 2.5G）、live
+`set eth0`/`set eth1` 往返、eth0 WAN DHCP + HTTP 数据面全部通过。
+详见 `25.12-6.12/docs/RTL8261N_FAKE_LOOPBACK_PORT-2026-11-25.md`。
+24.10 补丁内容已按同一修法更新，需后续装配并发 sources 后用最终版镜像
+复测判据 #2/#3。
+
+## 2026-12-24 24.10-6.6 最终版真机验证（PASS）
+
+镜像：本地构建（装配树 `/var/tmp/stage-eht160-2410`，已把最终版 0032
+应用到 `qca/src/linux-6.6/drivers/net/phy/rtl8261n/rtk_phy.c`；`rtk_phy.o`
+与 vmlinux 均已重编），`openwrt-ipq95xx-generic-spectrum_sbe1v1k-squashfs-sysupgrade.bin`，
+82,975,542 字节，sha256
+`8208baeedf30818bd8fb3aec09b1d04ec36acf9c4972030b36a487fb4a143977`；
+`scripts/ci/verify-image.sh` 退出码 0（204 PASS / 0 FAIL）。
+
+接线：本机 USB 网卡 `enxc84d4424a1b5`（192.168.1.235）接路由器 10G 口
+eth0；路由器 2.5G WAN 口 eth1 接上游 LAN（主机 `eno0` 同网段）。
+经 LAN 上传并以 `sysupgrade -F -n` 刷入，刷后版本
+`24.10-SNAPSHOT / ipq95xx/generic / 6.6.147`，默认角色 `wan_port=eth1`。
+
+1. **开机回归 PASS**：eth0 在开机 59.77 s `Link is Up - 2.5Gbps/Full`，
+   由 `eth0-lan-attach` 挂入 br-lan（master=br-lan、state forwarding）；
+   eth1 在 57.93 s `Link is Up - 1Gbps/Full`，WAN DHCP 获
+   `192.168.10.226`，上游网关 ping 0% 丢包；主机经 USB 网卡 ping
+   `192.168.1.1` 0% 丢包。无假 10G 环回。
+2. **受控 eth0 down/up 自愈 PASS**：经 WAN SSH 执行
+   `ip link set eth0 down; sleep 3; ip link set eth0 up`。dmesg：
+   188.849 `Link is Down` → 188.910 `RTL8261N: re-initializing after
+   suspend` + `rtkphy_config_init` → 193.211 `Link is Up - 2.5Gbps/Full`
+   （约 4.3 s 恢复）；`ethtool eth0` 2500Mb/s、Link detected yes；主机
+   ping 5/5 0% 丢包。
+3. **live `set eth0`（eth0 作 WAN）PASS**：`sbe-port-roles set eth0`
+   后 dmesg 363.772 `Link is Down` → 363.831 `re-initializing after
+   suspend` + config_init → 368.171 `Link is Up - 2.5Gbps/Full`。
+   `sbe-port-roles status`：`wan_port=eth0`、br-lan ports=`eth1 eth2 eth3`、
+   SSDK 成员表与 board.json 均一致；eth0 WAN 从主机模拟 DHCP 获
+   `192.168.77.150/24`，默认路由经 192.168.77.1，网关 ping 0% 丢包，
+   `wget http://192.168.77.1:8080/index.html` 返回
+   `sbe-rtl8261n-wan-ok`。无假 10G。
+4. **live `set eth1`（切回默认角色）PASS**：dmesg 624.187/624.211
+   `Link is Down` + `re-initializing after suspend` + config_init；eth1
+   恢复 1G WAN，DHCP 获 `192.168.10.225`，上游网关 ping 0% 丢包；
+   eth0 于 628.573 回到 2.5G/Full 并重新进入 br-lan（state forwarding），
+   `sbe-port-roles status` 回到 `wan_port=eth1`、board.json 一致；主机
+   经 USB 网卡 ping 5/5 0% 丢包。
+5. **备注**：24.10 `sbe-port-roles` 里关于 live 切换后假环回/建议重启的
+   警告文本仍按旧结论打印（是否更新属单独决策）；本次验证全程
+   `dmesg` 无 Oops/panic/fake 10G。测试用主机模拟 WAN、策略路由与路由器
+   `/tmp/fw.bin` 均已清理；路由器保留在 24.10 最终版镜像、默认 eth1=WAN。
