@@ -116,6 +116,28 @@
   发布提交重新打为 tag `3.0.1-r1`（与 `3.0.0-r4` 同一提交 `8726b43a`，代码无
   变化，pin 只更新 tag 名）；`sysdashboard` 1.1.1-r1 → 1.1.2-r1（`f95fd65` →
   `c74f55f`；重启/关机对话框 15 秒后自动关闭，依赖未变）。三线 pin 同一提交。
+- 2026-12-27（用户要求核全表，三线，8 个仓库前进）：`fcc` 1.2.4-r1 → 2.0.1-r1
+  （完整迁到 ucode：控制器/模板/API/代理/终端 CGI；依赖改为 `+luci-base +ucode
+  +ucode-mod-fs/uci/ubus/uloop/socket +curl +ca-bundle +tmux`，去掉 Lua 运行时、
+  `luci-compat`、`luci-lib-httpclient`）、`nssecm` 1.2.1-r1 → 1.2.8-r1（运行状态
+  分栏与移动端布局、ECM 重启改由 ucitrack 负责、无 NSS 时隐藏 NSS 流量行与模块行）、
+  `oxidns` v1.5.8 → v1.6.3（卸载清配置并登出、DNS 就绪/核心移除/配置更新加固、
+  直连接管状态与端口 53 冲突防护）、`meshassistant` 3.0.1-r1 → 3.0.4-r1（3.0.2
+  移动端漫游布局、3.0.3 修复有线回程 MTU 与 MAC 冲突并增加 Mesh 健康诊断、3.0.4
+  页面加载性能与手机端布局溢出；依赖不变）、`turboacc` 1.3.2-r1 → 1.3.6-r1
+  （厂商硬件引擎加速上报、保存应用期间保持运行状态可见、卸载清配置并登出、移动端
+  布局）、`passwall` → tag `26.12.26-1`（`PKG_VERSION 26.12.26`，32 个上游提交：
+  node IP 旁路可选、nftables 基础链补齐、服务停止时节点 URL 测试、代理进程独立
+  GID、保留最近 500 行日志、Xray Freedom 防火墙迁移并移除旧 Mux、XUDP 多路复用
+  策略等）、`passwall-packages` 分支头前进到 `1d5eb487`（入选目录内容未变，仅
+  sing-box/xray/geoip/geosite 等上游更新）、`argon` v3.2.1 → v3.2.3（`PKG_RELEASE
+  20261222`；视觉与移动端修复、圆角预设、更新检查兼容 BusyBox flock）。其余 12 个
+  仓库无变化。三条线 `config-seed` 新增 `ucode-mod-socket`（24.10 另同步
+  `config-frozen/.config`，25.12 两线另同步 `required-packages.txt`；fcc 2.0.1
+  需要，为 `package/utils/ucode` 子包）。三线用各自 target ucode 跑
+  37 项 ucode 门禁（fcc 13 模块/controller/终端 CGI/5 模板、turboacc core/main/rpcd、
+  nssecm rpcd、argon palette/branding/11 模板）全 PASS；编译、镜像未重编、真机
+  `NOT TESTED`。
 - 第三方插件授权状态统一记 `LICENSE_REVIEW_REQUIRED`：即使 Makefile 里写了
   `PKG_LICENSE`，也尚未做过随镜像公开分发的法务确认。自维护包按各自
   `PKG_LICENSE` 记录。
@@ -127,24 +149,24 @@
 
 | # | 插件 | 包名 | 仓库（owner/repo） | 版本实测 | 中文包 | 授权 |
 |---|---|---|---|---|---|---|
-| 1 | FCC 加速 | luci-app-fcc | Arthur97172/luci-app-fcc | 1.2.4-r1 | luci-i18n-fcc-zh-cn | GPL-3.0 |
+| 1 | FCC 加速 | luci-app-fcc | Arthur97172/luci-app-fcc | 2.0.1-r1 | luci-i18n-fcc-zh-cn | GPL-3.0 |
 | 2 | LED 风扇控制 | luci-app-ledfancontrol | Arthur97172/luci-app-ledfancontrol | 1.2.0-r1 | luci-i18n-ledfancontrol-zh-cn | GPL-3.0-only |
-| 3 | NS-SECM | luci-app-nssecm | Arthur97172/luci-app-nssecm | 1.2.1-r1 | luci-i18n-nssecm-zh-cn | GPL-3.0-only |
+| 3 | NS-SECM | luci-app-nssecm | Arthur97172/luci-app-nssecm | 1.2.8-r1 | luci-i18n-nssecm-zh-cn | GPL-3.0-only |
 | 4 | 在线升级 | luci-app-online-upgrade | Arthur97172/luci-app-online-upgrade | 1.1.6-r1 | luci-i18n-online-upgrade-zh-cn | GPL-2.0-only |
 | 5 | 订阅存储 | luci-app-substore | Arthur97172/luci-app-substore | 2.9.2-r1 | luci-i18n-substore-zh-cn | 未声明 |
 | 6 | 任务计划 | luci-app-tasks | Arthur97172/luci-app-tasks | 1.2.2-r1 | luci-i18n-tasks-zh-cn | GPL-3.0-only |
 | 7 | SmartNetPilot | luci-app-smartnetpilot | Arthur97172/luci-app-smartnetpilot | 1.2.8-r1 | luci-i18n-smartnetpilot-zh-cn | GPL-3.0-only |
 | 8 | 核心状态 | luci-app-corestatus | Arthur97172/luci-app-corestatus | 1.0.5-r1 | luci-i18n-corestatus-zh-cn | GPL-3.0-only |
-| 9 | OxiDNS | luci-app-oxidns | Arthur97172/luci-app-oxidns | 1.5.8-r1 | luci-i18n-oxidns-zh-cn | GPL-3.0-or-later |
+| 9 | OxiDNS | luci-app-oxidns | Arthur97172/luci-app-oxidns | 1.6.3-r1 | luci-i18n-oxidns-zh-cn | GPL-3.0-or-later |
 | 10 | 关机 | luci-app-poweroff | Arthur97172/luci-app-poweroff | 1.0.0-r1 | luci-i18n-poweroff-zh-cn | GPL-3.0-only |
-| 11 | Mesh 助手 | luci-app-meshassistant | Arthur97172/luci-app-meshassistant | 3.0.1-r1（PKG_VERSION 3.0.1） | luci-i18n-meshassistant-zh-cn | GPL-3.0-only |
-| 12 | TurboACC | luci-app-turboacc | Arthur97172/luci-app-turboacc | 1.3.2-r1 | luci-i18n-turboacc-zh-cn | GPL-3.0-only |
+| 11 | Mesh 助手 | luci-app-meshassistant | Arthur97172/luci-app-meshassistant | 3.0.4-r1（PKG_VERSION 3.0.4） | luci-i18n-meshassistant-zh-cn | GPL-3.0-only |
+| 12 | TurboACC | luci-app-turboacc | Arthur97172/luci-app-turboacc | 1.3.6-r1 | luci-i18n-turboacc-zh-cn | GPL-3.0-only |
 | 13 | 文件助手 | luci-app-fileassistant | Arthur97172/luci-app-fileassistant | 2.1.0-r1 | luci-i18n-fileassistant-zh-cn | GPL-3.0-only |
 | 14 | 系统仪表盘 | luci-app-sysdashboard | Arthur97172/luci-app-sysdashboard | 1.1.2-r1 | luci-i18n-sysdashboard-zh-cn | GPL-3.0-only |
-| 15 | PassWall | luci-app-passwall | Openwrt-Passwall/openwrt-passwall | 26.12.1-r1 | luci-i18n-passwall-zh-cn | LICENSE_REVIEW_REQUIRED |
+| 15 | PassWall | luci-app-passwall | Openwrt-Passwall/openwrt-passwall | 26.12.26-r1 | luci-i18n-passwall-zh-cn | LICENSE_REVIEW_REQUIRED |
 | 16 | Nikki | luci-app-nikki | nikkinikki-org/OpenWrt-nikki | 1.27.0-r1 | luci-i18n-nikki-zh-cn | LICENSE_REVIEW_REQUIRED |
 | 17 | OpenClash | luci-app-openclash | vernesong/OpenClash | 0.48.002 | 无独立包（自带 .lmo） | LICENSE_REVIEW_REQUIRED |
-| 18 | Argon 主题 | luci-theme-argon | jerrykuku/luci-theme-argon | 3.2.1-r20261208 | luci-i18n-argon-config-zh-cn | LICENSE_REVIEW_REQUIRED |
+| 18 | Argon 主题 | luci-theme-argon | jerrykuku/luci-theme-argon | 3.2.3-r20261222 | luci-i18n-argon-config-zh-cn | LICENSE_REVIEW_REQUIRED |
 | 19 | Argon 设置 | （并入 luci-theme-argon） | 同上 | — | 同上 | 同上 |
 | 20 | mosdns | luci-app-mosdns + mosdns（+ geo2txt） | sbwml/luci-app-mosdns | 1.7.15-r1 / 5.3.4-r15 | luci-i18n-mosdns-zh-cn | LICENSE_REVIEW_REQUIRED |
 
@@ -201,7 +223,7 @@ mesh 的 batman 组件等），便于反查。
 
 | 插件 | 关键依赖 | 实现 | 风险 |
 |---|---|---|---|
-| fcc | luci-base、luci-compat、luci-lib-httpclient、curl、ca-bundle、tmux | Lua | 无 |
+| fcc | luci-base、ucode、ucode-mod-fs、ucode-mod-uci、ucode-mod-ubus、ucode-mod-uloop、ucode-mod-socket、curl、ca-bundle、tmux | ucode | 2.0.1 起完整迁到 ucode，不再需要 Lua 运行时/luci-compat/luci-lib-httpclient；`ucode-mod-socket` 已加入 seed 与 required-packages |
 | ledfancontrol | luci-base | ucode/Lua | 无 |
 | nssecm | luci-base | ucode/Lua | 无 |
 | online-upgrade | curl、jsonfilter | ucode | 无 |

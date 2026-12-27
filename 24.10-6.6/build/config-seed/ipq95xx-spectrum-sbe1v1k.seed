@@ -155,7 +155,8 @@ CONFIG_PACKAGE_uboot-envtools=y
 # 2026-10-21).  Sources are pinned per-repo GitHub checkouts under
 # sources/apps/ (feed `sbe1v1k_apps`); SHA, licence and audit records are
 # in sources/PROVENANCE.md §2.7 and docs/SECURITY_FINDINGS.md §7.3.
-# Lua applications need the Lua runtime/compat shim; jffs/ucode apps do not.
+# PassWall (and any remaining Lua applications) need the Lua runtime/compat
+# shim; fcc 2.0.1 and substore run on ucode instead.
 CONFIG_PACKAGE_luci-app-substore=y
 CONFIG_PACKAGE_luci-app-fcc=y
 CONFIG_PACKAGE_luci-app-online-upgrade=y
@@ -169,6 +170,8 @@ CONFIG_PACKAGE_lua=y
 CONFIG_PACKAGE_libubus-lua=y
 CONFIG_PACKAGE_liblucihttp-lua=y
 CONFIG_PACKAGE_ucode-mod-lua=y
+# fcc 2.0.1 requires ucode-mod-socket for its ucode API/proxy backend.
+CONFIG_PACKAGE_ucode-mod-socket=y
 CONFIG_PACKAGE_curl=y
 CONFIG_PACKAGE_tmux=y
 # 2026-12-04 用户要求：ethtool 诊断工具（tiny 变体，无 netlink/libmnl 依赖）。

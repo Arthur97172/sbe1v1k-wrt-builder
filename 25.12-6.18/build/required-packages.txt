@@ -81,6 +81,7 @@ ucode-mod-lua
 ucode-mod-fs
 ucode-mod-math
 ucode-mod-uloop
+ucode-mod-socket
 jsonfilter
 libacl
 
