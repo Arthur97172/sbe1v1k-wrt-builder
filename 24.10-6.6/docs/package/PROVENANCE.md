@@ -696,7 +696,7 @@ commit”。标记行本身不要删改，否则脚本会报错退出。
 | `repo nikki` | `2f47af550bc2562f103b4966f494e456b0e0b931` | thirdparty/OpenWrt-nikki |
 | `repo openclash` | `e553e82e01c697aefbe1555261a503f425e00ccd` | thirdparty/OpenClash |
 | `repo passwall` | `e32f9c4320fb316afb6c32cef9b5882f667a67f1` | thirdparty/openwrt-passwall |
-| `repo passwall-packages` | `1d5eb4870e805bfac8a6ba22f88de62a1975de6f` | thirdparty/openwrt-passwall-packages |
+| `repo passwall-packages` | `d7933a0dec4007e09f1f0db4e902c3088c889ed7` | thirdparty/openwrt-passwall-packages |
 | `repo poweroff` | `05f8ac3e8bfc6c176efe7648959cb816cf555b51` | thirdparty/luci-app-poweroff |
 <!-- pins:end -->
 
