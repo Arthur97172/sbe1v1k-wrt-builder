@@ -383,11 +383,11 @@ GPIO 40 原本就由 `pwm_pins/mux_5` 配成上拉 GPIO，缺的只是把风扇�
 - **上游应用**（feeds `luci`）：`luci-app-firewall`、`luci-app-ddns`、`luci-app-upnp`、
   `luci-app-ttyd`、`luci-app-uhttpd`、`luci-proto-wireguard`。
 - **项目与三方应用**：
-  - 本项目 feeds（`sources/apps`，13 个）：`luci-app-corestatus`、`luci-app-fcc`、
+  - 本项目 feeds（`sources/apps`，15 个）：`luci-app-amneziawg`、`luci-app-corestatus`、`luci-app-fcc`、
     `luci-app-fileassistant`、`luci-app-ledfancontrol`、`luci-app-meshassistant`、
     `luci-app-nssecm`、`luci-app-online-upgrade`、`luci-app-oxidns`、
     `luci-app-smartnetpilot`、`luci-app-substore`、`luci-app-sysdashboard`、
-    `luci-app-tasks`、`luci-app-turboacc`
+    `luci-app-tailscale`、`luci-app-tasks`、`luci-app-turboacc`
   - 三方 feeds（`sources/thirdparty-feed`）：`luci-app-mosdns`（含 `geo2txt`）、
     `luci-app-nikki`、`luci-app-openclash`、`luci-app-passwall`、`luci-app-poweroff`、
     `luci-theme-argon`；mosdns 后端是 `local-relayout/mosdns` 的预编译二进制包装包
@@ -790,11 +790,11 @@ buildroot/package/feeds/thirdparty/luci-app-foo	thirdparty/luci-app-foo
 `scripts/ci/assemble-sources.sh` 的 feeds 接线步：
 
 ```sh
-[ "$nl" = 179 ] || die 4 "package/feeds 软链应有 179 条，实际 $nl"
+[ "$nl" = 181 ] || die 4 "package/feeds 软链应有 181 条，实际 $nl"
 ```
 
-加一行就改成 179，并同步改该步上方的注释与 `docs/SOURCE_ASSEMBLY.md` 里出现的条数
-（`grep -rn '179' 24.10-6.6/docs` 可列全）。如果新增了新的 `src-link` 源，还要改
+加一行就改成 181，并同步改该步上方的注释与 `docs/SOURCE_ASSEMBLY.md` 里出现的条数
+（`grep -rn '181' 24.10-6.6/docs` 可列全）。如果新增了新的 `src-link` 源，还要改
 `feeds.conf.in` 和同一步的 `[ "$nf" = 11 ]`。
 
 #### 5. 文件 B：`build/custom-packages.conf`
@@ -920,7 +920,7 @@ push 后 `sources-24.10-6.6.yml` 自动以 `publish=false` 验证；通过后手
 |---|---|---|
 | `build/thirdparty-feeds.conf` | 新仓库加 `repo`+`link`；旧仓库只加 `link` | 删 `link`；仓库不再被引用时删 `repo` |
 | `build/feeds-links.conf` | 加 `package/feeds/thirdparty/<名字>` 行（含依赖包） | 删对应行 |
-| `scripts/ci/assemble-sources.sh` | `[ "$nl" = 179 ]` 改成新总数 | 改回去 |
+| `scripts/ci/assemble-sources.sh` | `[ "$nl" = 181 ]` 改成新总数 | 改回去 |
 | `build/custom-packages.conf` | 加 `CUSTOM_PACKAGES="$CUSTOM_PACKAGES <名字>"` | 注释掉整行 |
 | `build/config-frozen/.config` | `make defconfig` 后整体替换 | 同左 |
 | `build/known-delta.conf` | 加 `fresh-only` 条目（新路径） | 删掉对应条目 |
@@ -1031,7 +1031,7 @@ SBL 按 `0:BOOTCONFIG` / `0:BOOTCONFIG1` 选一组，U-Boot 再按选中的那�
 | `build-24.10-6.6.yml` 📦 | `24.10-6.6/**` 变更 / 手动（可指定 `source_tag`） | Release `24.10-6.6-v<run>-<attempt>-<sha8>`：三个固件（恰好 3 个） |
 | `refresh-pins.yml` 🔄 | 每周一 04:23 UTC / 手动 | 三条线共用：24.10 的 pin 改写 + 内核结论，25.12 两条线的复现基线刷新；分支 `auto/pin-refresh` + 一个 PR；**从不自动合并** |
 
-插件怎么“跟最新”：`refresh-pins.sh` 把 13 个自维护插件与 7 个第三方仓库解析到
+插件怎么“跟最新”：`refresh-pins.sh` 把 15 个自维护插件与 7 个第三方仓库解析到
 最新 release tag（无版本 tag 的退回默认分支头，比当前 pin 旧/分叉则保持不动），
 改写 `upstream-pins.conf` / `thirdparty-feeds.conf` 的 commit 字段与
 `PROVENANCE.md` 的 pin 快照，再开 PR。合并后 push 自动触发装配验证；发

@@ -323,11 +323,11 @@ DPP 事件脚本等）。
 > SHA-256 `089f36da…`，206 个已安装包（详见
 > `docs/STAGE3_INTEGRATION_PLAN.md` §5.8）。
 
-### 2.7 ★ `sources/apps/` —— 十三个用户自编 LuCI 应用（G3.7 起，2026-10-21；2026-11-07 扩到十个；2026-11-08 以 `luci-app-corestatus` 替换 `luci-app-xpu-status`；2026-11-13 加入 `luci-app-turboacc`；2026-11-28 加入 `luci-app-fileassistant`；2026-12-13 加入 `luci-app-sysdashboard`）
+### 2.7 ★ `sources/apps/` —— 十五个用户自编 LuCI 应用（G3.7 起，2026-10-21；2026-11-07 扩到十个；2026-11-08 以 `luci-app-corestatus` 替换 `luci-app-xpu-status`；2026-11-13 加入 `luci-app-turboacc`；2026-11-28 加入 `luci-app-fileassistant`；2026-12-13 加入 `luci-app-sysdashboard`；2027-01-02 加入 `luci-app-amneziawg`、`luci-app-tailscale`）
 
 用户在 2026-10-21 明确要求把以下应用装进固件，并说明这些应用由用户本人
 编写/维护，因此**按用户授权作为 `docs/BUILD_DESIGN.md` §"第三方应用禁止"
-条款的限定例外**引入（例外范围仅限下列十三个仓库；`luci-app-store` 等第三方
+条款的限定例外**引入（例外范围仅限下列十五个仓库；`luci-app-store` 等第三方
 应用源仍在禁止之列）。2026-11-07 用户要求再加五个（tasks、smartnetpilot、
 xpu-status、oxidns、meshassistant），并把已有五个一并升到最新 release tag。
 2026-11-08 用户要求移除 `luci-app-xpu-status`，改由同一维护者仓库
@@ -452,23 +452,48 @@ Lua 运行时、`luci-compat` 与 `luci-lib-httpclient` 依赖，改为 `+luci-b
 编译、镜像未重编、未上机验证（`NOT TESTED`）；24.10 需以 `publish=true` 重发
 `sources-vN` 才会进入 CI 镜像。
 
+2027-01-02（用户要求核全表 + 新增两插件，三线）：`fcc` `2.0.1-r1` → `2.1.3-r1`
+（`fb157ebb` → `e33be4ff`；自更新流程加固并保持 LuCI 会话、终端功能键行及方向键
+尺寸；依赖新增 `+jsonfilter`）、`nssecm` `1.2.8-r1` → `1.2.9-r1`
+（`c0fb625c` → `b060ba5d`；诊断与概览整理、postinst 重载 rpcd 并清缓存）、
+`sysdashboard` `1.1.2-r1` → `2.0.0-r1`（`c74f55f2` → `55355b28`；控制维护与
+自更新、网关显示、界面优化；仓库 HEAD 有未打 tag 的 2.1.0，按最新 tag 规则取
+`2.0.0-r1`）、`passwall` 从 tag `26.12.26-1` 升到 `27.1.1-1`
+（`e32f9c43` → `b68d0715`，`PKG_VERSION 27.1.1`；Xray freedom→direct 迁移、
+nftables/iptables 重载防泄漏与原子恢复/快照、订阅解析修复、繁体中文翻译、服务
+生命周期 flock、节点选择器缓存、DNS/HAProxy 图标修复等）、`passwall-packages`
+分支头前进到 `8a9b42ca`（6 个入选包内容未变，仅 workflows/hysteria/shadow-tls/
+shadowsocks-rust/sing-box/smartdns/v2ray-geodata/xray-core 等上游更新）。同轮
+加入第十五、十六个自维护应用：`luci-app-amneziawg` `1.6.6-r1`（`0c178b51`；
+自定义 Makefile 同时生成 `luci-app-amneziawg` 与 `luci-i18n-amneziawg-zh-cn`，
+依赖 `+luci-base +luci-lib-uqr`，`awg`/`amneziawg-go` 由插件脚本按需下载；
+GPL-3.0-only）与 `luci-app-tailscale` `1.6.4-r1`（`a98d161d`；luci.mk 生成
+`luci-app-tailscale` 与 `luci-i18n-tailscale-zh-cn`，ucode rpcd 后端 + LuCI JS
+前端，依赖 `+luci-base +rpcd-mod-ucode +ucode-mod-fs/uci/ubus/html +curl`，
+`tailscaled` 由插件脚本按需下载；GPL-3.0-only）。新增依赖均为镜像既有组件，
+`config-frozen/.config` 与 `custom-packages.conf` 只新增四个选择项，`feeds-links.conf`
+与装配断言由 179 增至 181。本地编译、镜像未重编、真机 `NOT TESTED`；24.10 需以
+`publish=true` 重发 `sources-vN` 才会进入 CI 镜像。
+
 | 应用 | 远端（`https://github.com/Arthur97172/…`） | **固定 SHA** | 提交时间 | 提交标题 | 许可证 | 本地体积 |
 |---|---|---|---|---|---|---|
 | `luci-app-substore` | `luci-app-substore` | `faaa890c69fb95544b015bcdb0696a04f7f75274` | 2026-12-03T00:02:24Z | `fix(ucode): 不再依赖 math.floor/ceil/isinf，兼容旧版 ucode（2.9.2-r1）`（tag `2.9.2-r1`） | GPL-3.0-or-later（`LICENSE`；Makefile 未设 `PKG_LICENSE`） | 1.0 MB |
-| `luci-app-fcc` | `luci-app-fcc` | `fb157ebbcca79bc85db858ba82440dfc9bfd7b5a` | 2026-12-27T09:40:33Z | `release: bump version to 2.0.1-r1`（tag `2.0.1-r1`；完整迁到 ucode，依赖改为 ucode-mod-socket 等） | GPL-3.0（`LICENSE`） | 2.7 MB |
+| `luci-app-fcc` | `luci-app-fcc` | `e33be4ff8f196a892237e6804800a995cf900ad9` | 2027-01-02 | `release: bump version to 2.1.3-r1`（tag `2.1.3-r1`；自更新流程加固、保持 LuCI 会话、终端键位尺寸；依赖新增 jsonfilter） | GPL-3.0（`LICENSE`） | 2.7 MB |
 | `luci-app-online-upgrade` | `luci-app-online-upgrade` | `e5ed692b61710edcdf034e2f3aea7af275ab6b39` | 2026-11-29T05:43:14Z | `docs: 修正 apk 的 PKG_UPGRADE 说明`（tag `1.1.6-r1`） | GPL-2.0-only（`LICENSE`；上游原作为 gooyjq） | 504 KB |
 | `luci-app-ledfancontrol` | `luci-app-ledfancontrol` | `9dd7650369639b5fa37747765e3de18916265525` | 2026-11-29T03:49:00Z | `卸载恢复通用化：快照每颗灯的全部可写属性`（tag `1.2.0-r1`） | GPL-3.0-only（`LICENSE`） | 400 KB |
-| `luci-app-nssecm` | `luci-app-nssecm` | `c0fb625c649802a0bba8af37b64b4ff702dd43a9` | 2026-12-26T00:29:40Z | `nssecm: align status separator and fix versioning, bump to 1.2.8-r1`（tag `1.2.8-r1`） | GPL-3.0-only（`LICENSE`） | 388 KB |
+| `luci-app-nssecm` | `luci-app-nssecm` | `b060ba5d78459cbde5653be0ff408d514e444cb1` | 2027-01-02 | `nssecm: bump to 1.2.9-r1`（tag `1.2.9-r1`；诊断与概览整理、postinst 重载 rpcd 并清缓存） | GPL-3.0-only（`LICENSE`） | 388 KB |
 | `luci-app-tasks` | `luci-app-tasks` | `9845b39b6ea2b0295ff4a327a6cbebc1c9c06b02` | 2026-12-05T11:59:07Z | `Install the init script under a package-specific name`（tag `1.2.2-r1`，`PKG_VERSION 1.2.2`） | GPL-3.0-only（`LICENSE`；`PKG_LICENSE` 同） | 492 KB |
 | `luci-app-smartnetpilot` | `luci-app-smartnetpilot` | `486f8b8e212bfe39538c5eeb9a50b0cd982bf72d` | 2026-12-05T10:04:24Z | `fix: order the radio tabs by radio name`（tag `1.2.8-r1`） | GPL-3.0-only（`LICENSE`） | 860 KB |
 | `luci-app-corestatus` | `luci-app-corestatus` | `fb9de6159b0a31c052800c5b99fa830f039ff7c6` | 2026-12-06T01:01:05Z | `Merge branch 'rename-core-monitoring'`（tag `v1.0.5`，`PKG_VERSION 1.0.5`） | GPL-3.0-only（`LICENSE`；Makefile `PKG_LICENSE` 同） | 484 KB |
 | `luci-app-oxidns` | `luci-app-oxidns` | `70821a169364284cca838ddd036cb5a0f67a0982` | 2026-12-22T09:25:42Z | `feat(oxidns): clean up config and log out sessions on uninstall`（tag `v1.6.3`，`PKG_VERSION 1.6.3`） | GPL-3.0-or-later（`LICENSE`） | 1.2 MB |
 | `luci-app-meshassistant` | `luci-app-meshassistant` | `52f9b80ca50806692a15a355368f871826a6a734` | 2026-12-25T10:58:04Z | `3.0.4：优化页面加载性能并修复手机端布局溢出`（tag `3.0.4-r1`，`PKG_VERSION 3.0.4`） | GPL-3.0-only（`LICENSE`） | 1.0 MB |
 | `luci-app-fileassistant` | `luci-app-fileassistant` | `f06c60e464e71583b3b0e221703e147c647bee30` | 2026-11-28T09:55:39Z | `Queue dropped installers and release 2.1.0-r1`（tag `2.1.0-r1`） | GPL-3.0-only（`LICENSE`；`PKG_LICENSE` 同） | 684 KB |
-| `luci-app-sysdashboard` | `luci-app-sysdashboard` | `c74f55f2eb050b1293cd1959748ccceed0a78325` | 2026-12-13T10:17:32Z | `Auto-dismiss reboot and power-off dialogs after 15 seconds and bump version to 1.1.2`（tag `1.1.2-r1`） | GPL-3.0-only（`LICENSE`；`PKG_LICENSE` 同） | 664 KB |
+| `luci-app-sysdashboard` | `luci-app-sysdashboard` | `55355b28881723d04220fec3bf2fb6ac30a705e3` | 2027-01-02 | `release: bump version to 2.0.0-r1`（tag `2.0.0-r1`；控制维护与自更新、网关显示、界面优化；仓库 HEAD 2.1.0 未打 tag） | GPL-3.0-only（`LICENSE`；`PKG_LICENSE` 同） | 664 KB |
+| `luci-app-amneziawg` | `luci-app-amneziawg` | `0c178b51cc1261bc90c7de8d2917e4f65e4e6dda` | 2027-01-02 | `release: 1.6.6-r1`（tag `1.6.6-r1`；自定义 Makefile 同时生成 `luci-i18n-amneziawg-zh-cn`；依赖 `+luci-base +luci-lib-uqr`；awg/amneziawg-go 运行期按需下载） | GPL-3.0-only（`LICENSE`） | — |
+| `luci-app-tailscale` | `luci-app-tailscale` | `a98d161d5716227b9f4d17bae27e8c33998122fc` | 2027-01-02 | `release: 1.6.4-r1`（tag `1.6.4-r1`；luci.mk 生成 `luci-i18n-tailscale-zh-cn`；ucode rpcd 后端 + LuCI JS 前端；tailscaled 运行期按需下载） | GPL-3.0-only（`LICENSE`） | — |
 | `luci-app-turboacc` | `luci-app-turboacc` | `4625524a37d3f6221153e0d06b921ca0a37c7756` | 2026-12-27T09:14:31Z | `Add mobile-first layout for narrow screens`（tag `1.3.6-r1`） | GPL-3.0-only（`LICENSE`；`PKG_LICENSE` 同） | 492 KB |
 
-十三个目录的 `git status --porcelain` 均为空（工作区与 pin 一致）。十三个应用
+十五个目录的 `git status --porcelain` 均为空（工作区与 pin 一致）。十五个应用
 都带 `po/zh_Hans`，`CONFIG_LUCI_LANG_zh_Hans=y` 让 `luci.mk` 生成对应的
 `luci-i18n-*-zh-cn`。pin 的机器可读副本是 `build/upstream-pins.conf` 的
 `apps/*` 行，由 `scripts/ci/refresh-pins.sh` 与每周 workflow 自动刷成
@@ -480,7 +505,7 @@ Lua 运行时、`luci-compat` 与 `luci-lib-httpclient` 依赖，改为 `+luci-b
 | 本地目录 | `sources/apps/<repo>`；**保留 `.git`**：`luci.mk` 的 `findrev` 在未显式固定 `PKG_PO_VERSION` 的包上从 `git log` 取翻译包版本，删掉 `.git` 会退化为文件 mtime、不可复现 |
 | 接入方式 | `feeds.conf` 追加 `src-link sbe1v1k_apps /home/arthur/claude/sbe1v1k-build/sources/apps`；`scripts/feeds update sbe1v1k_apps` + `install -p sbe1v1k_apps -a`（日志 `logs/feeds_update_g37.log`、`logs/feeds_install_g37_apps.log`） |
 | 构建期联网 | **无**。`Build/Prepare`/`Configure`/`Compile` 均为空或只调用本机 `po2lmo`/`jsmin`；不下载任何运行期组件 |
-| 运行期联网（应用自身功能，非构建行为） | `luci-app-fcc` 在用户点击安装时从 `raw.githubusercontent.com`、`pypi.org`、`unofficial-builds.nodejs.org` 等下载 Python/Node/agent；`luci-app-online-upgrade` 从 GitHub Release 下载固件后调用 `sysupgrade`；`luci-app-substore` 访问用户配置的订阅 URL；`luci-app-oxidns`（2026-11-07 加入）在用户点击时用 `curl`/`uclient-fetch`/`wget` 下载插件与规则（URL 由用户配置）；`luci-app-meshassistant` 只操作本机 batman-adv/dawn；`luci-app-turboacc`（2026-11-13 加入）只读写本机 UCI 与 sysctl；`luci-app-fileassistant`（2026-11-28 加入）只读写本机文件系统（文件浏览/上传/下载/编辑），无外部联网；`luci-app-sysdashboard`（2026-12-13 加入）只读本机 `/proc`、`/sys` 与 ubus 采样系统指标，无外部联网；`luci-app-tasks`、`luci-app-smartnetpilot`、`luci-app-corestatus`（2026-11-08 起替换 xpu-status，运行期文件无 http/socket 调用）无外部联网。均记录于 `docs/SECURITY_FINDINGS.md` §7.7/§7.11 与 `docs/RISKS_AND_BLOCKERS.md` R-21…R-24、R-39/R-40 |
+| 运行期联网（应用自身功能，非构建行为） | `luci-app-fcc` 在用户点击安装时从 `raw.githubusercontent.com`、`pypi.org`、`unofficial-builds.nodejs.org` 等下载 Python/Node/agent；`luci-app-online-upgrade` 从 GitHub Release 下载固件后调用 `sysupgrade`；`luci-app-substore` 访问用户配置的订阅 URL；`luci-app-oxidns`（2026-11-07 加入）在用户点击时用 `curl`/`uclient-fetch`/`wget` 下载插件与规则（URL 由用户配置）；`luci-app-meshassistant` 只操作本机 batman-adv/dawn；`luci-app-turboacc`（2026-11-13 加入）只读写本机 UCI 与 sysctl；`luci-app-fileassistant`（2026-11-28 加入）只读写本机文件系统（文件浏览/上传/下载/编辑），无外部联网；`luci-app-sysdashboard`（2026-12-13 加入）只读本机 `/proc`、`/sys` 与 ubus 采样系统指标，无外部联网；`luci-app-amneziawg`（2027-01-02 加入）与 `luci-app-tailscale`（2027-01-02 加入）在用户点击更新/安装时从 GitHub 下载各自的运行期组件（`awg`/`amneziawg-go`、`tailscaled`）；`luci-app-tasks`、`luci-app-smartnetpilot`、`luci-app-corestatus`（2026-11-08 起替换 xpu-status，运行期文件无 http/socket 调用）无外部联网。均记录于 `docs/SECURITY_FINDINGS.md` §7.7/§7.11 与 `docs/RISKS_AND_BLOCKERS.md` R-21…R-24、R-39/R-40 |
 | 依赖闭包新增 | luci feed：`luci-lua-runtime`、`luci-compat`、`luci-lib-httpclient`、`luci-lib-httpprotoutils`、`luci-lib-jsonc`、`luci-lib-ip`、`luci-lib-nixio`、`luci-lib-base`、`ucode-mod-lua`；树内：`lua`、`libubus-lua`、`liblucihttp-lua`、`jsonfilter`；`packages` feed 手工符号链接：`curl`（8.12.1, MIT）、`tmux`（3.5a, ISC）。2026-12-27 起 `fcc` 2.0.1 改为 ucode 并依赖 `ucode-mod-fs/uci/ubus/uloop/socket`（`socket` 为 `package/utils/ucode` 的子包，在 `config-frozen/.config` 与 seeds 显式启用）；Lua 运行时/兼容层仍由 PassWall 等选中包需要。curl 的 `Config.in` 默认 `LIBCURL_NGHTTP2=y`，会把 `libcurl4` 依赖到树内未接入的 `libnghttp2` 包；已在种子中显式 `# CONFIG_LIBCURL_NGHTTP2 is not set`（HTTP/1.1 足够这五个应用的发布页拉取，避免为一个无功能收益的依赖再引入一个上游源码；配置见 `build/config-seed/ipq95xx-spectrum-sbe1v1k.seed`，决定记录见 `docs/STAGE3_INTEGRATION_PLAN.md` §5.9） |
 | 依赖闭包新增（2026-11-07） | `luci-app-meshassistant` 的 `LUCI_DEPENDS`：`+luci-base +kmod-cfg80211 +batctl-default +kmod-batman-adv +dawn +bash +luci-proto-batman-adv +socat +flock +iw`。为此新增 `routing` feed（`src-link routing qca/feeds/routing`，只链接 `batctl`、`batman-adv` 两个包），并在 `package/feeds/` 下补 `routing/{batctl,batman-adv}`、`packages/{dawn,socat}`、`luci/luci-proto-batman-adv` 五条软链；`flock` 由基座的 `util-linux` 提供，`iw` 由 `iw-full` 的 PROVIDES 满足。`kmod-batman-adv` 要针对 QSDK 6.6 内核编译，**编译结果本期未验证**（本地未跑内核模块编译；CI 构建后见 `verify-image.sh`） |
 | 依赖闭包（2026-11-13） | `luci-app-turboacc` 1.0.4 的 `LUCI_DEPENDS`：`+luci-base +firewall4 +ucode +ucode-mod-fs +ucode-mod-uci +ucode-mod-ubus`，全部已在 `config-frozen/.config` 里选中，不新增软链或 feed。2026-11-14 的 1.3.0（提交标题即 `Drop unused dependencies and status plumbing`）去掉了 `+ucode-mod-ubus`，其余依赖不变、没有新增：`config-frozen/.config` 只多不少，冻结配置无需改动（`ucode-mod-ubus` 仍因别的包需要留在镜像里） |
@@ -584,8 +609,8 @@ mosdns 前端（`luci-app-mosdns` + `geo2txt`）源码构建，mosdns 后端本�
 
 | 目录 | 远端 | **固定 commit** | 提交时间 | 提交标题 | 许可证 |
 |---|---|---|---|---|---|
-| `openwrt-passwall` | `Openwrt-Passwall/openwrt-passwall` | `e32f9c4320fb316afb6c32cef9b5882f667a67f1` | 2026-12-26T16:27:54+08:00 | `luci: bump 26.12.26`（tag `26.12.26-1`；`PKG_VERSION 26.12.26`；32 个上游提交） | GPL-3.0（`LICENSE`；Makefile 头声明 GPLv3） |
-| `openwrt-passwall-packages` | `Openwrt-Passwall/openwrt-passwall-packages` | `1d5eb4870e805bfac8a6ba22f88de62a1975de6f` | 2026-12-27T13:12:00+08:00 | `smartdns: update URL`（仓库无版本 tag，取 `main` 分支头；2026-12-27 刷新，入选目录内容未变） | 逐包声明（见下表）；仓库无顶层 `LICENSE` |
+| `openwrt-passwall` | `Openwrt-Passwall/openwrt-passwall` | `b68d07151acf7ececda2e00194d337a77bdf3562` | 2027-01-02 | `luci: bump 27.1.1`（tag `27.1.1-1`；`PKG_VERSION 27.1.1`；Xray freedom→direct 迁移、规则重载防泄漏与原子恢复、订阅解析修复、繁体中文翻译等） | GPL-3.0（`LICENSE`；Makefile 头声明 GPLv3） |
+| `openwrt-passwall-packages` | `Openwrt-Passwall/openwrt-passwall-packages` | `8a9b42cafb12e6aea5df2d946cd04509628627ff` | 2027-01-02 | `main` 分支头（仓库无版本 tag；2027-01-02 刷新，入选 6 包内容未变，仅 workflows/hysteria/shadow-tls/shadowsocks-rust/sing-box/smartdns/v2ray-geodata/xray-core 等上游更新） | 逐包声明（见下表）；仓库无顶层 `LICENSE` |
 | `OpenWrt-nikki` | `nikkinikki-org/OpenWrt-nikki` | `78e1a751d55ed0762811f054ee699049473da7b8` | 2026-10-14T17:11:28+08:00 | `fix: do not restart cron service after crontab changed` | GPL-3.0（`LICENSE`） |
 | `OpenClash` | `vernesong/OpenClash` | `e553e82e01c697aefbe1555261a503f425e00ccd` | 2026-10-11T13:10:57+08:00 | `0.48.002` | **MIT**（`LICENSE`，Copyright 2019-2026 vernesong） |
 | `luci-app-poweroff` | `Arthur97172/luci-app-poweroff` | `05f8ac3e8bfc6c176efe7648959cb816cf555b51` | 2026-10-25T13:34:55Z | `docs: reorder README sections and add screenshot` | GPL-3.0-only（`LICENSE` 与 `PKG_LICENSE` 一致） |
@@ -679,24 +704,26 @@ commit”。标记行本身不要删改，否则脚本会报错退出。
 | 仓库 | commit | 备注 |
 | --- | --- | --- |
 | `apps/luci-app-corestatus` | `fb9de6159b0a31c052800c5b99fa830f039ff7c6` | v1.0.5（tag；PKG_VERSION 1.0.5；PKG_RELEASE 1；2026-12-06 刷新） |
-| `apps/luci-app-fcc` | `fb157ebbcca79bc85db858ba82440dfc9bfd7b5a` | 2.0.1-r1（tag；PKG_VERSION 2.0.1；完整迁到 ucode（控制器/模板/API/代理/终端 CGI），依赖 +luci-base +ucode +ucode-mod-fs/uci/ubus/uloop/socket +curl +ca-bundle +tmux；2026-12-27 刷新） |
+| `apps/luci-app-amneziawg` | `0c178b51cc1261bc90c7de8d2917e4f65e4e6dda` | 1.6.6-r1（tag；AmneziaWG 管理页；自定义 Makefile 同时生成 luci-app-amneziawg 与 luci-i18n-amneziawg-zh-cn；+luci-base +luci-lib-uqr；GPL-3.0-only；2027-01-02 新增） |
+| `apps/luci-app-fcc` | `e33be4ff8f196a892237e6804800a995cf900ad9` | 2.1.3-r1（tag；PKG_VERSION 2.1.3；自更新流程加固并保持 LuCI 会话、终端功能键行及方向键尺寸；+jsonfilter；GPL-3.0；2027-01-02 刷新） |
 | `apps/luci-app-fileassistant` | `f06c60e464e71583b3b0e221703e147c647bee30` | 2.1.0-r1（tag；ucode 后端，+ucode +ucode-mod-fs；GPL-3.0-only） |
 | `apps/luci-app-ledfancontrol` | `9dd7650369639b5fa37747765e3de18916265525` | 1.2.0-r1（tag；PKG_VERSION 1.2.0；2026-11-29 刷新） |
 | `apps/luci-app-meshassistant` | `52f9b80ca50806692a15a355368f871826a6a734` | 3.0.4-r1（tag；PKG_VERSION 3.0.4；3.0.2 移动端漫游布局、3.0.3 修复有线回程 MTU 与 MAC 冲突并增加 Mesh 健康诊断、3.0.4 页面加载性能与手机端布局溢出；依赖未变；2026-12-27 刷新） |
-| `apps/luci-app-nssecm` | `c0fb625c649802a0bba8af37b64b4ff702dd43a9` | 1.2.8-r1（tag；PKG_VERSION 1.2.8；运行状态分栏与移动端布局、ECM 重启改由 ucitrack 负责、无 NSS 时隐藏 NSS 流量行与模块行；2026-12-27 刷新） |
+| `apps/luci-app-nssecm` | `b060ba5d78459cbde5653be0ff408d514e444cb1` | 1.2.9-r1（tag；PKG_VERSION 1.2.9；诊断与概览整理、postinst 重载 rpcd 并清缓存；2027-01-02 刷新） |
 | `apps/luci-app-online-upgrade` | `e5ed692b61710edcdf034e2f3aea7af275ab6b39` | 1.1.6-r1（tag；PKG_VERSION 1.1.6；2026-11-29 刷新） |
 | `apps/luci-app-oxidns` | `70821a169364284cca838ddd036cb5a0f67a0982` | v1.6.3（tag；PKG_VERSION 1.6.3；卸载清配置并登出、DNS 就绪/核心移除/配置更新加固、直连接管状态与端口 53 冲突防护；2026-12-27 刷新） |
 | `apps/luci-app-smartnetpilot` | `486f8b8e212bfe39538c5eeb9a50b0cd982bf72d` | 1.2.8-r1（tag；无线页签按 radio 名排序；2026-12-05 刷新） |
 | `apps/luci-app-substore` | `faaa890c69fb95544b015bcdb0696a04f7f75274` | 2.9.2-r1（tag；移除解构声明 + 本地 floor/ceil/isinf，兼容 24.10/6.12 旧 ucode；2026-12-03 刷新） |
-| `apps/luci-app-sysdashboard` | `c74f55f2eb050b1293cd1959748ccceed0a78325` | 1.1.2-r1（tag；重启/关机对话框 15 秒后自动关闭；ucode 后端 + LuCI JS 前端；+ucode +ucode-mod-fs +ucode-mod-ubus +ucode-mod-uloop；GPL-3.0-only；2026-12-13 刷新） |
+| `apps/luci-app-sysdashboard` | `55355b28881723d04220fec3bf2fb6ac30a705e3` | 2.0.0-r1（tag；控制维护与自更新、网关显示、界面优化；ucode 后端 + LuCI JS 前端；+ucode +ucode-mod-fs +ucode-mod-ubus +ucode-mod-uloop；GPL-3.0-only；2027-01-02 刷新） |
+| `apps/luci-app-tailscale` | `a98d161d5716227b9f4d17bae27e8c33998122fc` | 1.6.4-r1（tag；Tailscale 管理页；luci.mk 生成 luci-app-tailscale 与 luci-i18n-tailscale-zh-cn；ucode rpcd 后端 + LuCI JS 前端；+rpcd-mod-ucode +ucode-mod-fs/uci/ubus/html +curl；GPL-3.0-only；2027-01-02 新增） |
 | `apps/luci-app-tasks` | `9845b39b6ea2b0295ff4a327a6cbebc1c9c06b02` | 1.2.2-r1（tag；PKG_VERSION 1.2.2；init 脚本以包专属名安装；2026-12-05 刷新） |
 | `apps/luci-app-turboacc` | `4625524a37d3f6221153e0d06b921ca0a37c7756` | 1.3.6-r1（tag；PKG_VERSION 1.3.6；厂商硬件引擎加速上报、保存应用期间保持运行状态可见、卸载清配置并登出、移动端布局；2026-12-27 刷新） |
 | `repo argon` | `ffddd4c3c27c55031881c7e7906f649206c4ee04` | thirdparty/luci-theme-argon |
 | `repo mosdns-luci` | `dbdd91ab8ac8b079b6a3ca1a48d99e970d17111b` | thirdparty/luci-app-mosdns |
 | `repo nikki` | `2f47af550bc2562f103b4966f494e456b0e0b931` | thirdparty/OpenWrt-nikki |
 | `repo openclash` | `e553e82e01c697aefbe1555261a503f425e00ccd` | thirdparty/OpenClash |
-| `repo passwall` | `e32f9c4320fb316afb6c32cef9b5882f667a67f1` | thirdparty/openwrt-passwall |
-| `repo passwall-packages` | `1d5eb4870e805bfac8a6ba22f88de62a1975de6f` | thirdparty/openwrt-passwall-packages |
+| `repo passwall` | `b68d07151acf7ececda2e00194d337a77bdf3562` | thirdparty/openwrt-passwall |
+| `repo passwall-packages` | `8a9b42cafb12e6aea5df2d946cd04509628627ff` | thirdparty/openwrt-passwall-packages |
 | `repo poweroff` | `05f8ac3e8bfc6c176efe7648959cb816cf555b51` | thirdparty/luci-app-poweroff |
 <!-- pins:end -->
 

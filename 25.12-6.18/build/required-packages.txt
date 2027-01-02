@@ -85,7 +85,7 @@ ucode-mod-socket
 jsonfilter
 libacl
 
-# --- 14 个自维护应用 -------------------------------------------------------
+# --- 16 个自维护应用 -------------------------------------------------------
 luci-app-fcc
 ?luci-i18n-fcc-zh-cn
 luci-app-ledfancontrol
@@ -124,6 +124,10 @@ luci-app-fileassistant
 ?luci-i18n-fileassistant-zh-cn
 luci-app-sysdashboard
 ?luci-i18n-sysdashboard-zh-cn
+luci-app-amneziawg
+?luci-i18n-amneziawg-zh-cn
+luci-app-tailscale
+?luci-i18n-tailscale-zh-cn
 
 # --- PassWall --------------------------------------------------------------
 luci-app-passwall
