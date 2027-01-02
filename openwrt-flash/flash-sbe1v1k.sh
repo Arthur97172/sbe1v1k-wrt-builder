@@ -755,7 +755,7 @@ main() {
                 printf '  脚本先按管理地址 %s 连接（默认判断，可用 --device-ip 事先指定）。\n' "$TARGET_IP"
                 printf '  等不到时把网线换到 10G 口或 1G LAN 口重试；仍等不到，就在提示处输入固件实际的管理地址。\n'
                 printf '%s════════════════════════════════════════%s\n\n' "$C_BLD" "$C_RST"
-                tty_read _ignored "按回车开始等待新系统（如需换线，请在15秒内操作完成！换好后再按回车）: " || true
+                tty_read _ignored "按回车开始等待新系统（如需换线，请在15秒内操作完成！换好后再按回车）" || true
             fi
 
             post_stage_addr "$B_IFACE" "$TARGET_IP"

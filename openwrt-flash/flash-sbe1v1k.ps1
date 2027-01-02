@@ -704,7 +704,7 @@ function Main {
                 Write-Host "  等不到时把网线换到 10G 口或 1G LAN 口重试；仍等不到，就在提示处输入固件实际的管理地址。"
                 Write-Host "════════════════════════════════════════" -ForegroundColor White
                 Write-Host ""
-                $null = Read-Host "按回车开始等待新系统（如需换线，请在15秒内操作完成！换好后再按回车）: "
+                $null = Read-Host "按回车开始等待新系统（如需换线，请在15秒内操作完成！换好后再按回车）"
             } else {
                 Info "等待 10G/LAN 口（$($adapter2.Name)）上的新系统…"
             }
