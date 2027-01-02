@@ -575,166 +575,178 @@ function Main {
     if (-not $DryRun -and -not (Confirm-Action "使用这个固件刷写？")) { Info "已取消"; exit 0 }
 
     # ---------------- 阶段 A
-    Step "阶段 A：进入恢复模式"
-    Ensure-FirewallRule
-    Set-AdapterStatic $adapter $RecoveryHostIp $RecoveryMask
+    while ($true) {
+        Step "阶段 A：进入恢复模式"
+        Ensure-FirewallRule
+        Set-AdapterStatic $adapter $RecoveryHostIp $RecoveryMask
 
-    if ($DryRun) {
-        Info "[演练] & `"$Tool`" serve --iface `"$($adapter.Name)`" --ip $RecoveryHostIp --root `"$Assets`" --timeout 900s"
-    } else {
-        Write-Host ""
-        Write-Host "─────────── 请执行并完成下面的操作 ───────────" -ForegroundColor White
-        Write-Host "  1. 把路由器断电（拔电源）"
-        Write-Host "  2. 按住 Reset 键不放"
-        Write-Host "  3. 插上电源，继续保持按住"
-        Write-Host "  4. 大约 12 秒后松开 Reset"
-        Write-Host "──────────────────────────────────────────────" -ForegroundColor White
-        Write-Host ""
-
-        $rc = Run-Tool @('serve', '--iface', "$($adapter.Name)", '--ip', $RecoveryHostIp,
-                         '--root', $Assets, '--expect', 'initramfs.itb', '--timeout', '900s')
-        switch ($rc) {
-            0   { Ok "恢复系统已通过 TFTP 载入，正在启动" }
-            4   { Die "15 分钟内没有等到路由器请求启动文件。请确认：网线插在 2.5G LAN1 口；Reset 按住够 12 秒；然后重新运行本脚本" }
-            130 { Info "已取消"; Stop-Clean 0 }
-            default { Die "DHCP/TFTP 服务异常退出（$rc）" }
-        }
-    }
-
-    # ---------------- 阶段 B
-    Step "阶段 B：登录恢复系统"
-    $bAdapter = $adapter
-    if ($adapter2) { $bAdapter = $adapter2 }
-
-    if (-not $adapter2) {
-        if (-not $DryRun) { Remove-StaticAddress $adapter $RecoveryHostIp }
-    }
-    Set-AdapterStatic $bAdapter $LanHostIp $LanMask
-    Ensure-SshRoute $bAdapter $RecoveryDeviceIp
-
-    Info "等待恢复系统 SSH 就绪（约 5–30 秒）…"
-    $preRev = ''
-    if ($DryRun) {
-        Info "[演练] & `"$Tool`" wait --local $LanHostIp --timeout 300s"
-    } else {
-        $rc = Run-Tool @('wait', '--local', $LanHostIp, '--timeout', '300s')
-        if ($rc -ne 0) { Die "恢复系统没有在预期时间内上线" }
-        $r = Run-ToolCapture @('check', '--local', $LanHostIp, '--expect', 'ram')
-        if ($r.Code -eq 3) { Die "设备指纹不符，为安全起见停止。请确认刷的是 SBE1V1K" }
-        if ($r.Code -ne 0) { Die "读取设备信息失败" }
-        $preRev = Get-RevFromText $r.Text
-    }
-    # 新固件默认假定与恢复系统同地址；不同时由 Set-PostStage 切换
-    $script:PostDeviceIp = $RecoveryDeviceIp
-    $script:PostLocalIp = $LanHostIp
-
-    # ---------------- 上传与刷写
-    $facResult = 'skipped'
-    Step "上传固件"
-    if ($DryRun) {
-        Info "[演练] & `"$Tool`" push --local $LanHostIp --src `"$($fw.FullName)`""
-        Info "[演练] & `"$Tool`" bootenv --local $LanHostIp --mode openwrt --backup-dir `"$BackupDir`""
-        Info "[演练] & `"$Tool`" sysupgrade --local $LanHostIp"
-        Set-PostStage $bAdapter $TargetIp
-        Info "[演练] & `"$Tool`" wait --host $($script:PostDeviceIp) --local $($script:PostLocalIp) --timeout 420s"
-        Info "[演练] & `"$Tool`" check --host $($script:PostDeviceIp) --local $($script:PostLocalIp) --expect firmware"
-        Info "[演练] 询问是否恢复出厂；执行 & `"$Tool`" factoryreset --host $($script:PostDeviceIp) --local $($script:PostLocalIp)"
-        Info "[演练] 重启后 & `"$Tool`" check --expect firmware --marker /overlay/.sbe-flash-marker"
-    } else {
-        $rc = Run-Tool @('push', '--local', $LanHostIp, '--src', $fw.FullName)
-        if ($rc -ne 0) { Die "上传或校验失败，未做任何写入" }
-
-        Write-Host ""
-        Warn "下一步将改写 p17 启动环境变量并执行 sysupgrade，写入 eMMC 并重启路由器"
-        Warn "使用 -n：设备上的旧配置会全部丢失（Wi-Fi、密码、插件设置）"
-        if (-not (Confirm-Action "确认开始刷写？")) {
-            Info "已取消（设备仍处于恢复模式，未改写任何配置）"
-            Stop-Clean 0
-        }
-
-        Step "配置启动环境（p17 APPSBLENV）"
-        $rc = Run-Tool @('bootenv', '--local', $LanHostIp, '--mode', 'openwrt', '--backup-dir', $BackupDir)
-        if ($rc -ne 0) { Die "改写 p17 启动环境失败，未执行 sysupgrade" }
-        Ok "p17 已切到 OpenWrt do_boot 启动路径（原值已备份到 backups\）"
-
-        Step "刷写中"
-        $rc = Run-Tool @('sysupgrade', '--local', $LanHostIp)
-        if ($rc -ne 0) { Die "sysupgrade 启动失败（设备可能未重启）" }
-
-        Step "等待新固件启动"
-        if (-not $adapter2) {
-            Write-Host ""
-            Write-Host "════════════ 等待新系统上线 ════════════" -ForegroundColor White
-            Write-Host "  2.5G 口可能是 WAN 也可能是 LAN，取决于固件本身，可以先保持原线不动。"
-            Write-Host "  脚本先按管理地址 $TargetIp 连接（默认判断，可用 -DeviceIp 事先指定）。"
-            Write-Host "  等不到时把网线换到 10G 口或 1G LAN 口重试；仍等不到，就在提示处输入固件实际的管理地址。"
-            Write-Host "════════════════════════════════════════" -ForegroundColor White
-            Write-Host ""
-            $null = Confirm-Action "按回车开始等待新系统（需要换线的话，换好后按；等待中也可以随时换线）"
+        if ($DryRun) {
+            Info "[演练] & `"$Tool`" serve --iface `"$($adapter.Name)`" --ip $RecoveryHostIp --root `"$Assets`" --timeout 900s"
         } else {
-            Info "等待 10G/LAN 口（$($adapter2.Name)）上的新系统…"
+            Write-Host ""
+            Write-Host "─────────── 请执行并完成下面的操作 ───────────" -ForegroundColor White
+            Write-Host "  1. 把路由器断电（拔电源）"
+            Write-Host "  2. 按住 Reset 键不放"
+            Write-Host "  3. 插上电源，继续保持按住"
+            Write-Host "  4. 大约 12 秒后松开 Reset"
+            Write-Host "──────────────────────────────────────────────" -ForegroundColor White
+            Write-Host ""
+
+            $rc = Run-Tool @('serve', '--iface', "$($adapter.Name)", '--ip', $RecoveryHostIp,
+                             '--root', $Assets, '--expect', 'initramfs.itb', '--timeout', '900s')
+            switch ($rc) {
+                0   { Ok "恢复系统已通过 TFTP 载入，正在启动" }
+                4   { Die "15 分钟内没有等到路由器请求启动文件。请确认：网线插在 2.5G LAN1 口；Reset 按住够 12 秒；然后重新运行本脚本" }
+                130 { Info "已取消"; Stop-Clean 0 }
+                default { Die "DHCP/TFTP 服务异常退出（$rc）" }
+            }
         }
 
-        Set-PostStage $bAdapter $TargetIp
-        if (-not (Wait-NewSystem $bAdapter "回车重试 / 输入新的管理地址 / q 结束")) {
-            Die "已放弃等待（固件可能已经刷写成功，可手动访问 $($script:PostDeviceIp) 检查）"
-        }
+        # ---------------- 阶段 B
+        Step "阶段 B：登录恢复系统"
+        $bAdapter = $adapter
+        if ($adapter2) { $bAdapter = $adapter2 }
 
-        $r = Run-ToolCapture @('check', '--host', $script:PostDeviceIp, '--local', $script:PostLocalIp, '--expect', 'firmware')
-        if ($r.Code -eq 3) {
-            Err "设备能登录，但指纹显示不是从 eMMC 启动的新固件"
-            Info "可能进入了原厂系统。请记录以上信息并回报"
-            Stop-Clean 3
+        if (-not $adapter2) {
+            if (-not $DryRun) { Remove-StaticAddress $adapter $RecoveryHostIp }
         }
-        if ($r.Code -ne 0) { Die "核对新固件失败" }
-        $postRev = Get-RevFromText $r.Text
-        if ($preRev -and ($preRev -eq $postRev)) {
-            Warn "版本指纹与刷写前的恢复系统完全相同（$postRev），可能没有真正写入新固件"
-            Warn "历史上出现过 sysupgrade 静默不生效的情况，请核对版本后再使用"
-        }
-        Ok "刷写完成：新固件已从 eMMC 启动（$($script:PostDeviceIp)）"
+        Set-AdapterStatic $bAdapter $LanHostIp $LanMask
+        Ensure-SshRoute $bAdapter $RecoveryDeviceIp
 
-        # ---------------- 可选：清空 overlay / 恢复出厂
-        Step "可选：清空 overlay 并恢复出厂设置"
-        Info "sysupgrade -n 已经不保留旧配置；这一步额外执行 firstboot -y，"
-        Info "清空设备上的 overlay 分区（含历史镜像遗留在 eMMC 尾部的数据），"
-        Info "并把数据分区 /dev/mmcblk0p42 重新格式化（umount + mkfs.f2fs -f -t 0），"
-        Info "让设备从出厂默认配置重新初始化。"
-        Info "不执行这一步也不影响刷机结果。"
-        if (Confirm-Action "现在执行恢复出厂设置？") {
-            $fr = Run-ToolCapture @('factoryreset', '--host', $script:PostDeviceIp, '--local', $script:PostLocalIp)
-            $markerCreated = $false
-            if ($fr.Text -match 'MARKER=created') { $markerCreated = $true }
-            if ($fr.Code -eq 0) {
-                Info "等待设备以出厂默认配置重启（约 30–120 秒）…"
-                if (Wait-NewSystem $bAdapter "回车重试 / 输入新的管理地址 / q 跳过核对") {
-                    $ck = @('check', '--host', $script:PostDeviceIp, '--local', $script:PostLocalIp, '--expect', 'firmware')
-                    if ($markerCreated) { $ck += @('--marker', '/overlay/.sbe-flash-marker') }
-                    $r2 = Run-ToolCapture $ck
-                    if ($r2.Code -ne 0) {
-                        $facResult = 'failed'
-                        Warn "恢复出厂已执行，但重启后的核对没有通过（工具退出码 $($r2.Code)）"
-                        Info "刷机本身已经成功；可以稍后在设备上手动检查"
-                    } elseif ($markerCreated) {
-                        $facResult = 'done'
-                        Ok "恢复出厂完成：overlay 已清空，设备以出厂默认配置运行"
+        Info "等待恢复系统 SSH 就绪（约 5–30 秒）…"
+        $preRev = ''
+        if ($DryRun) {
+            Info "[演练] & `"$Tool`" wait --local $LanHostIp --timeout 300s"
+        } else {
+            $rc = Run-Tool @('wait', '--local', $LanHostIp, '--timeout', '300s')
+            if ($rc -ne 0) { Die "恢复系统没有在预期时间内上线" }
+            $r = Run-ToolCapture @('check', '--local', $LanHostIp, '--expect', 'ram')
+            if ($r.Code -eq 3) { Die "设备指纹不符，为安全起见停止。请确认刷的是 SBE1V1K" }
+            if ($r.Code -ne 0) { Die "读取设备信息失败" }
+            $preRev = Get-RevFromText $r.Text
+        }
+        # 新固件默认假定与恢复系统同地址；不同时由 Set-PostStage 切换
+        $script:PostDeviceIp = $RecoveryDeviceIp
+        $script:PostLocalIp = $LanHostIp
+
+        # ---------------- 上传与刷写
+        $facResult = 'skipped'
+        Step "上传固件"
+        if ($DryRun) {
+            Info "[演练] & `"$Tool`" push --local $LanHostIp --src `"$($fw.FullName)`""
+            Info "[演练] & `"$Tool`" bootenv --local $LanHostIp --mode openwrt --backup-dir `"$BackupDir`""
+            Info "[演练] & `"$Tool`" sysupgrade --local $LanHostIp"
+            Set-PostStage $bAdapter $TargetIp
+            Info "[演练] & `"$Tool`" wait --host $($script:PostDeviceIp) --local $($script:PostLocalIp) --timeout 420s"
+            Info "[演练] & `"$Tool`" check --host $($script:PostDeviceIp) --local $($script:PostLocalIp) --expect firmware"
+            Info "[演练] 询问是否恢复出厂；执行 & `"$Tool`" factoryreset --host $($script:PostDeviceIp) --local $($script:PostLocalIp)"
+            Info "[演练] 重启后 & `"$Tool`" check --expect firmware --marker /overlay/.sbe-flash-marker"
+        } else {
+            $rc = Run-Tool @('push', '--local', $LanHostIp, '--src', $fw.FullName)
+            if ($rc -ne 0) { Die "上传或校验失败，未做任何写入" }
+
+            Write-Host ""
+            Warn "下一步将改写 p17 启动环境变量并执行 sysupgrade，写入 eMMC 并重启路由器"
+            Warn "使用 -n：设备上的旧配置会全部丢失（Wi-Fi、密码、插件设置）"
+            if (-not (Confirm-Action "确认开始刷写？")) {
+                Info "已取消（设备仍处于恢复模式，未改写任何配置）"
+                Stop-Clean 0
+            }
+
+            Step "配置启动环境（p17 APPSBLENV）"
+            $rc = Run-Tool @('bootenv', '--local', $LanHostIp, '--mode', 'openwrt', '--backup-dir', $BackupDir)
+            if ($rc -ne 0) { Die "改写 p17 启动环境失败，未执行 sysupgrade" }
+            Ok "p17 已切到 OpenWrt do_boot 启动路径（原值已备份到 backups\）"
+
+            Step "刷写中"
+            $rc = Run-Tool @('sysupgrade', '--local', $LanHostIp)
+            if ($rc -ne 0) { Die "sysupgrade 启动失败（设备可能未重启）" }
+
+            Step "等待新固件启动"
+            if (-not $adapter2) {
+                Write-Host ""
+                Write-Host "════════════ 等待新系统上线 ════════════" -ForegroundColor White
+                Write-Host "  2.5G 口可能是 WAN 也可能是 LAN，取决于固件本身，可以先保持原线不动。"
+                Write-Host "  脚本先按管理地址 $TargetIp 连接（默认判断，可用 -DeviceIp 事先指定）。"
+                Write-Host "  等不到时把网线换到 10G 口或 1G LAN 口重试；仍等不到，就在提示处输入固件实际的管理地址。"
+                Write-Host "════════════════════════════════════════" -ForegroundColor White
+                Write-Host ""
+                $null = Read-Host "按回车开始等待新系统（需要换线的话，请换好后再按回车）"
+            } else {
+                Info "等待 10G/LAN 口（$($adapter2.Name)）上的新系统…"
+            }
+
+            Set-PostStage $bAdapter $TargetIp
+            if (-not (Wait-NewSystem $bAdapter "回车重试 / 输入新的管理地址 / q 结束")) {
+                Die "已放弃等待（固件可能已经刷写成功，可手动访问 $($script:PostDeviceIp) 检查）"
+            }
+
+            $r = Run-ToolCapture @('check', '--host', $script:PostDeviceIp, '--local', $script:PostLocalIp, '--expect', 'firmware')
+            if ($r.Code -eq 3) {
+                Err "设备能登录，但指纹显示不是从 eMMC 启动的新固件"
+                Info "可能进入了原厂系统。请记录以上信息并回报"
+                Stop-Clean 3
+            }
+            if ($r.Code -ne 0) { Die "核对新固件失败" }
+            $postRev = Get-RevFromText $r.Text
+            if ($preRev -and ($preRev -eq $postRev)) {
+                Warn "版本指纹与刷写前的恢复系统完全相同（$postRev），可能没有真正写入新固件"
+                Warn "历史上出现过 sysupgrade 静默不生效的情况，请核对版本后再使用"
+            }
+            Ok "刷写完成：新固件已从 eMMC 启动（$($script:PostDeviceIp)）"
+
+            # ---------------- 可选：清空 overlay / 恢复出厂
+            Step "可选：清空 overlay 并恢复出厂设置"
+            Info "sysupgrade -n 已经不保留旧配置；这一步额外执行 firstboot -y，"
+            Info "清空设备上的 overlay 分区（含历史镜像遗留在 eMMC 尾部的数据），"
+            Info "并把数据分区 /dev/mmcblk0p42 重新格式化（umount + mkfs.f2fs -f -t 0），"
+            Info "让设备从出厂默认配置重新初始化。"
+            Info "不执行这一步也不影响刷机结果。"
+            if (Confirm-Action "现在执行恢复出厂设置？") {
+                $fr = Run-ToolCapture @('factoryreset', '--host', $script:PostDeviceIp, '--local', $script:PostLocalIp)
+                $markerCreated = $false
+                if ($fr.Text -match 'MARKER=created') { $markerCreated = $true }
+                if ($fr.Code -eq 0) {
+                    Info "等待设备以出厂默认配置重启（约 30–120 秒）…"
+                    if (Wait-NewSystem $bAdapter "回车重试 / 输入新的管理地址 / q 跳过核对") {
+                        $ck = @('check', '--host', $script:PostDeviceIp, '--local', $script:PostLocalIp, '--expect', 'firmware')
+                        if ($markerCreated) { $ck += @('--marker', '/overlay/.sbe-flash-marker') }
+                        $r2 = Run-ToolCapture $ck
+                        if ($r2.Code -ne 0) {
+                            $facResult = 'failed'
+                            Warn "恢复出厂已执行，但重启后的核对没有通过（工具退出码 $($r2.Code)）"
+                            Info "刷机本身已经成功；可以稍后在设备上手动检查"
+                        } elseif ($markerCreated) {
+                            $facResult = 'done'
+                            Ok "恢复出厂完成：overlay 已清空，设备以出厂默认配置运行"
+                        } else {
+                            $facResult = 'done_unverified'
+                            Warn "恢复出厂已执行并重启，但标记文件没能写入，无法自动证明 overlay 已清空"
+                            Info "刷机与恢复出厂本身不受影响"
+                        }
                     } else {
                         $facResult = 'done_unverified'
-                        Warn "恢复出厂已执行并重启，但标记文件没能写入，无法自动证明 overlay 已清空"
-                        Info "刷机与恢复出厂本身不受影响"
+                        Info "跳过恢复出厂后的核对（firstboot 已执行，设备正在重启）"
                     }
                 } else {
-                    $facResult = 'done_unverified'
-                    Info "跳过恢复出厂后的核对（firstboot 已执行，设备正在重启）"
+                    $facResult = 'failed'
+                    Warn "恢复出厂没有成功（工具退出码 $($fr.Code)）；刷机本身已经成功"
+                    Info "可以稍后在设备上手动执行：firstboot -y; reboot"
                 }
             } else {
-                $facResult = 'failed'
-                Warn "恢复出厂没有成功（工具退出码 $($fr.Code)）；刷机本身已经成功"
-                Info "可以稍后在设备上手动执行：firstboot -y; reboot"
+                Info "已跳过恢复出厂设置（不影响刷机结果）"
             }
-        } else {
-            Info "已跳过恢复出厂设置（不影响刷机结果）"
+
+            if (Confirm-Action "是否继续刷机？") {
+                Info "继续刷机：返回阶段 A 重新进入恢复模式"
+                Invoke-Cleanup
+                $script:PostDeviceIp = ''
+                $script:PostLocalIp = ''
+                continue
+            }
         }
+
+        break
     }
 
     Step "收尾"
