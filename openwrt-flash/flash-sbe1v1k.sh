@@ -451,11 +451,40 @@ post_stage_addr() {
     post_dev_ip="$dev_ip"; post_local_ip="$new_local"
 }
 
+# 等待一次 SSH 就绪，期间每秒刷新已等待秒数。
+wait_system_once() {
+    local timeout_s=420 start elapsed last=-1 rc pid log
+    log=$(mktemp "${TMPDIR:-/tmp}/sbe-wait.XXXXXX") || log=""
+    if [ -n "$log" ]; then
+        "$TOOL" wait --host "$post_dev_ip" --local "$post_local_ip" --timeout "${timeout_s}s" >"$log" 2>&1 &
+    else
+        "$TOOL" wait --host "$post_dev_ip" --local "$post_local_ip" --timeout "${timeout_s}s" &
+    fi
+    pid=$!
+    start=$SECONDS
+    while kill -0 "$pid" 2>/dev/null; do
+        elapsed=$((SECONDS - start))
+        if [ "$elapsed" -ne "$last" ]; then
+            printf '\r等待新系统上线（%s）… 已等待 %d 秒（超时 %d 秒）' "$post_dev_ip" "$elapsed" "$timeout_s"
+            last=$elapsed
+        fi
+        sleep 0.2
+    done
+    wait "$pid"; rc=$?
+    elapsed=$((SECONDS - start))
+    printf '\r等待新系统上线（%s）… 已等待 %d 秒（超时 %d 秒）\n' "$post_dev_ip" "$elapsed" "$timeout_s"
+    if [ -n "$log" ]; then
+        cat "$log"
+        rm -f "$log"
+    fi
+    return "$rc"
+}
+
 # 等待新系统上线；超时后可换线重试，或输入固件实际的管理地址。
 # 返回 0 表示 SSH 已就绪；目标地址通过 post_dev_ip/post_local_ip 更新。
 wait_new_system() {
     local ifc="$1" prompt="$2" ans
-    while ! "$TOOL" wait --host "$post_dev_ip" --local "$post_local_ip" --timeout 420s; do
+    while ! wait_system_once; do
         warn "4 分钟内没有连上新系统（${post_dev_ip}）"
         info "如果还没换线，请先换线；刷入的固件管理地址如果不是 ${post_dev_ip}，直接输入那个地址"
         tty_read ans "$prompt: " || ans="q"
@@ -726,7 +755,7 @@ main() {
                 printf '  脚本先按管理地址 %s 连接（默认判断，可用 --device-ip 事先指定）。\n' "$TARGET_IP"
                 printf '  等不到时把网线换到 10G 口或 1G LAN 口重试；仍等不到，就在提示处输入固件实际的管理地址。\n'
                 printf '%s════════════════════════════════════════%s\n\n' "$C_BLD" "$C_RST"
-                tty_read _ignored "按回车开始等待新系统（需要换线的话，请换好后再按回车）: " || true
+                tty_read _ignored "按回车开始等待新系统（如需换线，请在15秒内操作完成！换好后再按回车）: " || true
             fi
 
             post_stage_addr "$B_IFACE" "$TARGET_IP"

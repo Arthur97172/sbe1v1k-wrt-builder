@@ -23,7 +23,7 @@ import (
 	"time"
 )
 
-const toolVersion = "1.3.0"
+const toolVersion = "1.3.2"
 
 func logf(format string, a ...any) {
 	fmt.Printf("[%s] ", time.Now().Format("15:04:05"))

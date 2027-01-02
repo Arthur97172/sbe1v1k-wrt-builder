@@ -435,10 +435,43 @@ function Set-PostStage($adapter, $devIp) {
     $script:PostLocalIp = $newLocal
 }
 
+function Invoke-WaitSystemOnce([int]$TimeoutSeconds = 420) {
+    # 等待一次 SSH 就绪，期间每秒刷新已等待秒数
+    $outFile = [IO.Path]::GetTempFileName()
+    $errFile = [IO.Path]::GetTempFileName()
+    try {
+        $toolArgs = @('wait', '--host', $script:PostDeviceIp, '--local', $script:PostLocalIp, '--timeout', "${TimeoutSeconds}s")
+        $proc = Start-Process -FilePath $Tool -ArgumentList $toolArgs -PassThru -NoNewWindow `
+            -RedirectStandardOutput $outFile -RedirectStandardError $errFile
+        $null = $proc.Handle
+        $sw = [Diagnostics.Stopwatch]::StartNew()
+        $last = -1
+        while (-not $proc.HasExited) {
+            $sec = [int][Math]::Floor($sw.Elapsed.TotalSeconds)
+            if ($sec -ne $last) {
+                Write-Host "`r等待新系统上线（$($script:PostDeviceIp)）… 已等待 $sec 秒（超时 $TimeoutSeconds 秒）" -NoNewline
+                $last = $sec
+            }
+            Start-Sleep -Milliseconds 200
+        }
+        $proc.WaitForExit()
+        $sw.Stop()
+        $sec = [int][Math]::Floor($sw.Elapsed.TotalSeconds)
+        Write-Host "`r等待新系统上线（$($script:PostDeviceIp)）… 已等待 $sec 秒（超时 $TimeoutSeconds 秒）"
+        $outText = [IO.File]::ReadAllText($outFile, [Text.Encoding]::UTF8)
+        $errText = [IO.File]::ReadAllText($errFile, [Text.Encoding]::UTF8)
+        if ($outText) { Write-Host $outText.TrimEnd() }
+        if ($errText) { Write-Host $errText.TrimEnd() }
+        return $proc.ExitCode
+    } finally {
+        Remove-Item -Force -ErrorAction SilentlyContinue $outFile, $errFile
+    }
+}
+
 function Wait-NewSystem($adapter, $prompt) {
     # 等待新系统上线；超时后可换线重试，或输入固件实际的管理地址
     while ($true) {
-        $rc = Run-Tool @('wait', '--host', $script:PostDeviceIp, '--local', $script:PostLocalIp, '--timeout', '420s')
+        $rc = Invoke-WaitSystemOnce 420
         if ($rc -eq 0) { return $true }
         Warn "4 分钟内没有连上新系统（$($script:PostDeviceIp)）"
         Info "如果还没换线，请先换线；刷入的固件管理地址如果不是 $($script:PostDeviceIp)，直接输入那个地址"
@@ -671,7 +704,7 @@ function Main {
                 Write-Host "  等不到时把网线换到 10G 口或 1G LAN 口重试；仍等不到，就在提示处输入固件实际的管理地址。"
                 Write-Host "════════════════════════════════════════" -ForegroundColor White
                 Write-Host ""
-                $null = Read-Host "按回车开始等待新系统（需要换线的话，请换好后再按回车）"
+                $null = Read-Host "按回车开始等待新系统（如需换线，请在15秒内操作完成！换好后再按回车）: "
             } else {
                 Info "等待 10G/LAN 口（$($adapter2.Name)）上的新系统…"
             }
